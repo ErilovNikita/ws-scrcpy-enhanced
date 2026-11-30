@@ -38,6 +38,7 @@ export class DeviceTracker extends Mw {
         this.adt
             .init()
             .then(() => {
+                Auth.getInstance().on('permissionsChanged', this.refreshAccess);
                 this.adt.on('device', this.sendDeviceMessage);
                 this.buildAndSendMessage(this.adt.getDevices());
             })
@@ -49,7 +50,7 @@ export class DeviceTracker extends Mw {
     private sendDeviceMessage = (device: GoogDeviceDescriptor): void => {
         if (!Auth.getInstance().canUse(this.ws, device.udid)) return;
         const data: DeviceTrackerEvent<GoogDeviceDescriptor> = {
-            device,
+            device: { ...device, accessUsers: Auth.getInstance().getDeviceUsers(this.ws, device.udid) },
             id: this.id,
             name: this.adt.getName(),
         };
@@ -62,7 +63,9 @@ export class DeviceTracker extends Mw {
 
     private buildAndSendMessage = (list: GoogDeviceDescriptor[]): void => {
         const data: DeviceTrackerEventList<GoogDeviceDescriptor> = {
-            list: list.filter((device) => Auth.getInstance().canUse(this.ws, device.udid)),
+            list: list
+                .filter((device) => Auth.getInstance().canUse(this.ws, device.udid))
+                .map((device) => ({ ...device, accessUsers: Auth.getInstance().getDeviceUsers(this.ws, device.udid) })),
             id: this.id,
             name: this.adt.getName(),
         };
@@ -127,7 +130,12 @@ export class DeviceTracker extends Mw {
         });
     }
 
+    private refreshAccess = (): void => {
+        this.buildAndSendMessage(this.adt.getDevices());
+    };
+
     public release(): void {
+        Auth.getInstance().off('permissionsChanged', this.refreshAccess);
         super.release();
         this.adt.off('device', this.sendDeviceMessage);
     }

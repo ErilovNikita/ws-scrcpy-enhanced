@@ -1,3 +1,4 @@
+import { addDeviceAccessAvatars } from '../../ui/DeviceAccess';
 import { BaseDeviceTracker } from '../../client/BaseDeviceTracker';
 import { ACTION } from '../../../common/Action';
 import ApplDeviceDescriptor from '../../../types/ApplDeviceDescriptor';
@@ -59,6 +60,7 @@ export class DeviceTracker extends BaseDeviceTracker<ApplDeviceDescriptor, never
             </div>
             <div id="${servicesId}" class="services"></div>
         </div>`.content;
+        addDeviceAccessAvatars(row, device.accessUsers);
         const services = row.getElementById(servicesId);
         if (!services) {
             return;

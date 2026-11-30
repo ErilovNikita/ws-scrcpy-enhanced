@@ -1,3 +1,4 @@
+import { EventEmitter } from 'events';
 import { randomBytes, createHash } from 'crypto';
 import * as http from 'http';
 import * as https from 'https';
@@ -11,7 +12,7 @@ type Identity = { sub: string; name: string; admin: boolean; expires: number; pi
 type Session = Identity & { sockets: Set<{ close(code?: number, reason?: string): void }> };
 const random = () => randomBytes(32).toString('hex');
 
-export class Auth {
+export class Auth extends EventEmitter {
     private static instance: Auth;
     public static getInstance(): Auth {
         if (!this.instance) this.instance = new Auth(Config.getInstance().auth);
@@ -30,6 +31,7 @@ export class Auth {
     private users: Record<string, string> = Object.create(null);
     public readonly enabled: boolean;
     constructor(private config: KeycloakConfiguration) {
+        super();
         this.enabled = config.enabled === true;
         if (!this.enabled) return;
         for (const key of ['issuer', 'clientId', 'clientSecret', 'publicUrl', 'permissionsFile'] as const) {
@@ -263,6 +265,7 @@ export class Auth {
                 );
                 fs.renameSync(`${file}.tmp`, file);
                 this.grants = req.body.grants;
+                this.emit('permissionsChanged');
                 for (const session of this.sessions.values())
                     if (!session.admin)
                         session.sockets.forEach((ws) => ws.close(1008, 'Device permissions changed; reload'));
@@ -318,6 +321,7 @@ export class Auth {
             picture: typeof claims.picture === 'string' ? claims.picture : undefined,
             email: typeof claims.email === 'string' ? claims.email : undefined,
         };
+        this.emit('permissionsChanged');
         this.setCookie(res, 'scrcpy_session', id, claims.exp * 1000 - Date.now());
         res.redirect('/');
     }
@@ -344,6 +348,18 @@ export class Auth {
                         this.grants[session.sub].includes(udid)))
             )
         );
+    }
+    public getDeviceUsers(socket: object, udid: string): { sub: string; name: string; picture?: string }[] {
+        if (!this.enabled || !this.canUse(socket, udid)) return [];
+        const ids = new Set([...Object.keys(this.users), ...Object.keys(this.profiles), ...Object.keys(this.grants)]);
+        return Array.from(ids)
+            .filter((id) => this.profiles[id]?.admin || this.grants[id]?.includes(udid))
+            .map((id) => ({
+                sub: id,
+                name: this.profiles[id]?.name || this.users[id] || id,
+                picture: this.profiles[id]?.picture,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name));
     }
     public canUse(socket: object, udid: string): boolean {
         return this.allowed(this.contexts.get(socket), udid);

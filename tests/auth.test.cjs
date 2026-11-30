@@ -36,6 +36,12 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     assert(!auth.canUse(ws, 'phone'));
     auth.grants['user-id'] = ['phone'];
     assert(auth.canUse(ws, 'phone'));
+    auth.users['user-id'] = 'Мария';
+    auth.profiles['admin-id'] = {name:'Александр',admin:true,picture:'https://example.test/avatar.png'};
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(auth.getDeviceUsers(ws, 'phone'))).map(user => user.sub).sort(), ['admin-id','user-id']);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(auth.getDeviceUsers(ws, 'other'))), []);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(auth.getDeviceUsers({}, 'phone'))), []);
+
     assert(!auth.canUse(ws, 'other'));
     assert(!auth.isAdmin(ws));
     assert(auth.allowRequest(ws, new URL('https://test/?action=proxy-adb&udid=phone')));

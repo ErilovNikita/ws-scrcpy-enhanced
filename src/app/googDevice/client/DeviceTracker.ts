@@ -1,3 +1,4 @@
+import { addDeviceAccessAvatars } from '../../ui/DeviceAccess';
 import { authenticationEnabled } from '../../auth';
 import { CONNECT_ADB_DEVICE } from '../../../common/AdbNetwork';
 import { createDeviceStatus } from './DeviceStatus';
@@ -313,6 +314,7 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
             <div id="${servicesId}" class="services"></div>
         </div>`.content;
         row.querySelector('.device-name-row')?.appendChild(createDeviceStatus(isActive ? device.status : undefined));
+        addDeviceAccessAvatars(row, device.accessUsers);
         const services = row.getElementById(servicesId);
         if (!services) {
             return;

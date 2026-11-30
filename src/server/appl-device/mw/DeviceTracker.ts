@@ -37,6 +37,7 @@ export class DeviceTracker extends Mw {
         this.icc
             .init()
             .then(() => {
+                Auth.getInstance().on('permissionsChanged', this.refreshAccess);
                 this.icc.on('device', this.sendDeviceMessage);
                 this.buildAndSendMessage(this.icc.getDevices());
             })
@@ -48,7 +49,7 @@ export class DeviceTracker extends Mw {
     private sendDeviceMessage = (device: ApplDeviceDescriptor): void => {
         if (!Auth.getInstance().canUse(this.ws, device.udid)) return;
         const data: DeviceTrackerEvent<ApplDeviceDescriptor> = {
-            device,
+            device: { ...device, accessUsers: Auth.getInstance().getDeviceUsers(this.ws, device.udid) },
             id: this.id,
             name: this.icc.getName(),
         };
@@ -61,7 +62,9 @@ export class DeviceTracker extends Mw {
 
     private buildAndSendMessage = (list: ApplDeviceDescriptor[]): void => {
         const data: DeviceTrackerEventList<ApplDeviceDescriptor> = {
-            list: list.filter((device) => Auth.getInstance().canUse(this.ws, device.udid)),
+            list: list
+                .filter((device) => Auth.getInstance().canUse(this.ws, device.udid))
+                .map((device) => ({ ...device, accessUsers: Auth.getInstance().getDeviceUsers(this.ws, device.udid) })),
             id: this.id,
             name: this.icc.getName(),
         };
@@ -86,7 +89,12 @@ export class DeviceTracker extends Mw {
         });
     }
 
+    private refreshAccess = (): void => {
+        this.buildAndSendMessage(this.icc.getDevices());
+    };
+
     public release(): void {
+        Auth.getInstance().off('permissionsChanged', this.refreshAccess);
         super.release();
         this.icc.off('device', this.sendDeviceMessage);
     }
