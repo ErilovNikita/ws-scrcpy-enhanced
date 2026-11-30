@@ -39,6 +39,7 @@ export class Config {
             announceApplTracker,
             server,
             remoteHostList: [],
+            auth: { enabled: false },
         };
         const merged = Object.assign({}, defaultConfig, userConfig);
         merged.server = merged.server.map((item) => this.parseServerItem(item));
@@ -147,6 +148,10 @@ export class Config {
 
     public get announceLocalApplTracker(): boolean {
         return this.fullConfig.runApplTracker;
+    }
+
+    public get auth() {
+        return this.fullConfig.auth;
     }
 
     public get servers(): ServerItem[] {

@@ -1,3 +1,4 @@
+import { Auth } from '../../auth/Auth';
 import WS from 'ws';
 import { Mw } from '../../mw/Mw';
 import { ControlCenterCommand } from '../../../common/ControlCenterCommand';
@@ -33,6 +34,7 @@ export class WebDriverAgentProxy extends Mw {
 
     private runWda(command: ControlCenterCommand): void {
         const udid = command.getUdid();
+        if (udid !== this.udid || !Auth.getInstance().canUse(this.ws, udid)) return;
         const id = command.getId();
         if (this.wda) {
             const message: MessageRunWdaResponse = {
@@ -62,6 +64,7 @@ export class WebDriverAgentProxy extends Mw {
     private onStatusChange = (command: ControlCenterCommand, status: WdaStatus, code?: number, text?: string): void => {
         const id = command.getId();
         const udid = command.getUdid();
+        if (udid !== this.udid || !Auth.getInstance().canUse(this.ws, udid)) return;
         const type = 'run-wda';
         const message: MessageRunWdaResponse = {
             id,

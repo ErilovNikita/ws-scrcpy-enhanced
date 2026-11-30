@@ -1,3 +1,4 @@
+import { Auth } from '../../auth/Auth';
 import WS from 'ws';
 import { Mw, RequestParameters } from '../../mw/Mw';
 import * as pty from 'node-pty';
@@ -102,6 +103,10 @@ export class RemoteShell extends Mw {
         const data: XtermClientMessage = message.data as XtermClientMessage;
         const { type } = data;
         if (type === 'start') {
+            if (!Auth.getInstance().canUse(this.ws, data.udid)) {
+                this.ws.close(1008, 'Access denied');
+                return;
+            }
             this.term = this.createTerminal(data);
             this.initialized = true;
         }

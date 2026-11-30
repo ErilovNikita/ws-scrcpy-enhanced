@@ -1,3 +1,5 @@
+import { SERVER_PORT } from '../../../common/Constants';
+import { authenticationEnabled } from '../../auth';
 import { StreamReceiver } from '../../client/StreamReceiver';
 import { ParamsStreamScrcpy } from '../../../types/ParamsStreamScrcpy';
 import { ACTION } from '../../../common/Action';
@@ -19,6 +21,13 @@ export class StreamReceiverScrcpy extends StreamReceiver<ParamsStreamScrcpy> {
         };
     }
     protected buildDirectWebSocketUrl(): URL {
+        if (authenticationEnabled) {
+            const url = new URL(location.origin.replace(/^http/, 'ws'));
+            url.searchParams.set('action', ACTION.PROXY_ADB);
+            url.searchParams.set('udid', this.params.udid);
+            url.searchParams.set('remote', `tcp:${SERVER_PORT}`);
+            return url;
+        }
         return new URL((this.params as ParamsStreamScrcpy).ws);
     }
 }

@@ -1,3 +1,4 @@
+import { Auth } from '../auth/Auth';
 import WS from 'ws';
 import { Mw } from './Mw';
 import { Config } from '../Config';
@@ -41,7 +42,7 @@ export class HostTracker extends Mw {
             type: MessageType.HOSTS,
             data: {
                 local,
-                remote: HostTracker.remoteHostItems,
+                remote: Auth.getInstance().enabled ? [] : HostTracker.remoteHostItems,
             },
         };
         this.sendMessage(message);

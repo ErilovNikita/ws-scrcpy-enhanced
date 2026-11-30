@@ -254,3 +254,7 @@ This project is a modified version of [NetrisTV's ws-scrcpy](https://github.com/
 [webgl]: https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API
 [workers]: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API
 [webcodecs]: https://w3c.github.io/webcodecs/
+
+### Optional Keycloak authentication
+
+See [Keycloak setup and device permissions](docs/keycloak.md) for optional login, administrator/user roles and per-user device access.

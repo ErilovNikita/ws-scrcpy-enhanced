@@ -1,0 +1,366 @@
+import { randomBytes, createHash } from 'crypto';
+import * as http from 'http';
+import * as https from 'https';
+import * as fs from 'fs';
+import * as path from 'path';
+import express, { Express, Request, Response } from 'express';
+import { Config } from '../Config';
+import { KeycloakConfiguration } from '../../types/Configuration';
+
+type Identity = { sub: string; name: string; admin: boolean; expires: number };
+type Session = Identity & { sockets: Set<{ close(code?: number, reason?: string): void }> };
+const random = () => randomBytes(32).toString('hex');
+
+export class Auth {
+    private static instance: Auth;
+    public static getInstance(): Auth {
+        if (!this.instance) this.instance = new Auth(Config.getInstance().auth);
+        return this.instance;
+    }
+    private sessions = new Map<string, Session>();
+    private pending = new Map<string, { verifier: string; expires: number }>();
+    private contexts = new WeakMap<object, Session>();
+    private grants: Record<string, string[]> = Object.create(null);
+    private users: Record<string, string> = Object.create(null);
+    public readonly enabled: boolean;
+    constructor(private config: KeycloakConfiguration) {
+        this.enabled = config.enabled === true;
+        if (!this.enabled) return;
+        for (const key of ['issuer', 'clientId', 'clientSecret', 'publicUrl', 'permissionsFile'] as const) {
+            if (!config[key]) throw Error(`auth.${key} is required`);
+        }
+        for (const value of [config.issuer, config.publicUrl]) {
+            const url = new URL(value!);
+            if (
+                url.protocol !== 'https:' &&
+                !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))
+            ) {
+                throw Error('Keycloak authentication requires HTTPS (HTTP allowed on localhost)');
+            }
+        }
+        if (fs.existsSync(config.permissionsFile!)) {
+            const saved = JSON.parse(fs.readFileSync(config.permissionsFile!, 'utf8'));
+            this.validateGrants(saved.grants);
+            this.grants = saved.grants;
+            this.users = saved.users || Object.create(null);
+        }
+        const timer = setInterval(() => {
+            for (const [id, session] of this.sessions) if (session.expires <= Date.now()) this.removeSession(id);
+            for (const [id, state] of this.pending) if (state.expires <= Date.now()) this.pending.delete(id);
+        }, 1000);
+        timer.unref();
+    }
+    private endpoint(name: string): string {
+        return `${this.config.issuer!.replace(/\/$/, '')}/protocol/openid-connect/${name}`;
+    }
+    private callback(): string {
+        return `${this.config.publicUrl!.replace(/\/$/, '')}/auth/callback`;
+    }
+    private cookie(req: http.IncomingMessage, name: string): string {
+        return (
+            (req.headers.cookie || '')
+                .split(';')
+                .map((v) => v.trim())
+                .find((v) => v.startsWith(`${name}=`))
+                ?.slice(name.length + 1) || ''
+        );
+    }
+    private setCookie(res: Response, name: string, value: string, maxAge: number): void {
+        res.cookie(name, value, {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: this.config.publicUrl!.startsWith('https:'),
+            path: '/',
+            maxAge,
+        });
+    }
+    private session(req: http.IncomingMessage): Session | undefined {
+        const session = this.sessions.get(this.cookie(req, 'scrcpy_session'));
+        return session && session.expires > Date.now() ? session : undefined;
+    }
+    private removeSession(id: string): void {
+        const session = this.sessions.get(id);
+        this.sessions.delete(id);
+        session?.sockets.forEach((ws) => ws.close(1008, 'Session ended'));
+    }
+    private async post(endpoint: string, values: Record<string, string>): Promise<any> {
+        const body = new URLSearchParams({
+            ...values,
+            client_id: this.config.clientId!,
+            client_secret: this.config.clientSecret!,
+        }).toString();
+        return new Promise((resolve, reject) => {
+            const url = new URL(this.endpoint(endpoint));
+            const request = (url.protocol === 'https:' ? https : http).request(
+                url,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Length': Buffer.byteLength(body),
+                    },
+                },
+                (response) => {
+                    let data = '';
+                    response.on('data', (chunk) => {
+                        data += chunk;
+                        if (data.length > 1024 * 1024) request.destroy(Error('Response too large'));
+                    });
+                    response.on('end', () => {
+                        try {
+                            if (response.statusCode !== 200) throw Error('Keycloak request failed');
+                            resolve(JSON.parse(data));
+                        } catch (error) {
+                            reject(error);
+                        }
+                    });
+                    response.on('error', reject);
+                },
+            );
+            request.setTimeout(10000, () => request.destroy(Error('Keycloak timeout')));
+            request.on('error', reject);
+            request.end(body);
+        });
+    }
+    public install(app: Express): void {
+        app.get('/auth/me', (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            const session = this.session(req);
+            res.json({
+                enabled: this.enabled,
+                user: session ? { sub: session.sub, name: session.name, admin: session.admin } : null,
+            });
+        });
+        if (!this.enabled) return;
+        app.use('/auth', (_req, res, next) => {
+            res.setHeader('Cache-Control', 'no-store');
+            next();
+        });
+        app.get('/auth/login', (_req, res) => {
+            const state = random();
+            const verifier = random();
+            this.pending.set(state, { verifier, expires: Date.now() + 300000 });
+            this.setCookie(res, 'scrcpy_state', state, 300000);
+            const url = new URL(this.endpoint('auth'));
+            url.search = new URLSearchParams({
+                client_id: this.config.clientId!,
+                redirect_uri: this.callback(),
+                response_type: 'code',
+                scope: 'openid profile',
+                state,
+                code_challenge: createHash('sha256')
+                    .update(verifier)
+                    .digest('base64')
+                    .replace(/=/g, '')
+                    .replace(/\+/g, '-')
+                    .replace(/\//g, '_'),
+                code_challenge_method: 'S256',
+            }).toString();
+            res.redirect(url.toString());
+        });
+        app.get('/auth/callback', (req, res) => {
+            const state = typeof req.query.state === 'string' ? req.query.state : '';
+            const pending = this.pending.get(state);
+            this.pending.delete(state);
+            if (
+                !pending ||
+                pending.expires <= Date.now() ||
+                state !== this.cookie(req, 'scrcpy_state') ||
+                typeof req.query.code !== 'string'
+            ) {
+                res.status(400).send('Invalid login state');
+                return;
+            }
+            this.setCookie(res, 'scrcpy_state', '', 0);
+            this.login(req.query.code, pending.verifier, req, res).catch(() =>
+                res.status(403).send('Login failed or required role missing'),
+            );
+        });
+        app.use((req, res, next) => {
+            const session = this.session(req);
+            if (!session) {
+                if (req.method === 'GET' && req.accepts('html')) res.redirect('/auth/login');
+                else res.status(401).json({ error: 'Authentication required' });
+                return;
+            }
+            if (req.method !== 'GET' && req.headers.origin !== new URL(this.config.publicUrl!).origin) {
+                res.status(403).json({ error: 'Invalid origin' });
+                return;
+            }
+            next();
+        });
+        app.post('/auth/logout', (_req, res) => {
+            this.removeSession(this.cookie(_req, 'scrcpy_session'));
+            this.setCookie(res, 'scrcpy_session', '', 0);
+            res.json({ success: true });
+        });
+        app.get('/auth/admin', (req, res) => {
+            if (!this.session(req)?.admin) {
+                res.sendStatus(403);
+                return;
+            }
+            res.type('html').send(ADMIN_PAGE);
+        });
+        app.get('/auth/permissions', (req, res) => {
+            if (!this.session(req)?.admin) {
+                res.sendStatus(403);
+                return;
+            }
+            res.json({ grants: this.grants, users: this.users });
+        });
+        app.put('/auth/permissions', express.json({ limit: '128kb' }), (req, res) => {
+            if (!this.session(req)?.admin) {
+                res.sendStatus(403);
+                return;
+            }
+            try {
+                this.validateGrants(req.body.grants);
+                const file = this.config.permissionsFile!;
+                fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+                fs.writeFileSync(
+                    `${file}.tmp`,
+                    JSON.stringify({ grants: req.body.grants, users: this.users }, null, 2),
+                    { mode: 0o600 },
+                );
+                fs.renameSync(`${file}.tmp`, file);
+                this.grants = req.body.grants;
+                for (const session of this.sessions.values())
+                    if (!session.admin)
+                        session.sockets.forEach((ws) => ws.close(1008, 'Device permissions changed; reload'));
+                res.json({ success: true });
+            } catch {
+                res.status(400).json({ error: 'Unable to save permissions: expected subject → device ID array' });
+            }
+        });
+        app.use('/mjpeg/:udid', (req, res, next) => {
+            if (!this.allowed(this.session(req), req.params.udid)) {
+                res.sendStatus(403);
+                return;
+            }
+            next();
+        });
+    }
+    private async login(code: string, verifier: string, req: Request, res: Response): Promise<void> {
+        const token = await this.post('token', {
+            grant_type: 'authorization_code',
+            code,
+            code_verifier: verifier,
+            redirect_uri: this.callback(),
+        });
+        const claims = await this.post('token/introspect', { token: token.access_token });
+        const roles = claims.resource_access?.[this.config.clientId!]?.roles || [];
+        const admin = roles.includes(this.config.adminRole || 'admin');
+        if (
+            !claims.active ||
+            !claims.sub ||
+            claims.iss !== this.config.issuer!.replace(/\/$/, '') ||
+            claims.client_id !== this.config.clientId ||
+            (!admin && !roles.includes(this.config.userRole || 'user')) ||
+            !Number.isFinite(claims.exp) ||
+            claims.exp * 1000 <= Date.now()
+        )
+            throw Error('Invalid token');
+        this.removeSession(this.cookie(req, 'scrcpy_session'));
+        const id = random();
+        this.sessions.set(id, {
+            sub: claims.sub,
+            name: claims.preferred_username || claims.sub,
+            admin,
+            expires: claims.exp * 1000,
+            sockets: new Set(),
+        });
+        this.users[claims.sub] = claims.preferred_username || claims.sub;
+        this.setCookie(res, 'scrcpy_session', id, claims.exp * 1000 - Date.now());
+        res.redirect('/');
+    }
+    private validateGrants(grants: unknown): void {
+        if (
+            !grants ||
+            typeof grants !== 'object' ||
+            Array.isArray(grants) ||
+            !Object.values(grants).every(
+                (v) => Array.isArray(v) && v.every((id) => typeof id === 'string' && id.length > 0),
+            )
+        )
+            throw Error('Invalid permissions');
+    }
+    private allowed(session: Identity | undefined, udid: string): boolean {
+        return (
+            !this.enabled ||
+            !!(
+                session &&
+                session.expires > Date.now() &&
+                (session.admin ||
+                    (udid &&
+                        Object.prototype.hasOwnProperty.call(this.grants, session.sub) &&
+                        this.grants[session.sub].includes(udid)))
+            )
+        );
+    }
+    public canUse(socket: object, udid: string): boolean {
+        return this.allowed(this.contexts.get(socket), udid);
+    }
+    public isAdmin(socket: object): boolean {
+        const session = this.contexts.get(socket);
+        return !this.enabled || !!(session?.admin && session.expires > Date.now());
+    }
+    public inherit(parent: object, child: object): void {
+        const session = this.contexts.get(parent);
+        if (session) this.contexts.set(child, session);
+    }
+    public attach(
+        ws: { close(code?: number, reason?: string): void; once(event: string, callback: () => void): unknown },
+        req: http.IncomingMessage,
+    ): boolean {
+        if (!this.enabled) return true;
+        const session = this.session(req);
+        if (!session || req.headers.origin !== new URL(this.config.publicUrl!).origin) return false;
+        this.contexts.set(ws, session);
+        session.sockets.add(ws);
+        ws.once('close', () => session.sockets.delete(ws));
+        return true;
+    }
+    public allowRequest(socket: object, url: URL): boolean {
+        if (!this.enabled) return true;
+        const action = url.searchParams.get('action');
+        if (action === 'multiplex' || action === 'goog-device-list' || action === 'appl-device-list') return true;
+        if (action === 'proxy-ws') return this.isAdmin(socket);
+        if (action === 'stream-webrtc') return this.canUse(socket, url.searchParams.get('udid') || '');
+        if (url.pathname.startsWith('/proxy-adb/')) {
+            try {
+                return this.canUse(socket, decodeURIComponent(url.pathname.split('/')[2]));
+            } catch {
+                return false;
+            }
+        }
+        if (action === 'proxy-adb' || action === 'devtools')
+            return this.canUse(socket, url.searchParams.get('udid') || '');
+        return this.isAdmin(socket);
+    }
+    public allowChannel(socket: object, code: string, data?: ArrayBuffer): boolean {
+        if (!this.enabled) return true;
+        if (['HSTS', 'GTRC', 'ATRC', 'SHEL'].includes(code)) return true;
+        if (!['FSLS', 'WDAP', 'QVHS'].includes(code) || !data || data.byteLength < 4) return false;
+        const buffer = Buffer.from(data);
+        const length = buffer.readInt32LE(0);
+        return (
+            length > 0 &&
+            length <= buffer.length - 4 &&
+            this.canUse(socket, buffer.slice(4, 4 + length).toString('utf8'))
+        );
+    }
+}
+const ADMIN_PAGE = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Доступ к устройствам</title>
+<style>body{font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}input,textarea,button{font:inherit;padding:8px}textarea{width:100%;height:300px}label{display:block;margin:18px 0}pre{white-space:pre-wrap}</style>
+<h1>Доступ к устройствам</h1><a href="/">← Устройства</a>
+<p>Пользователи идентифицируются по Keycloak User ID (sub). Укажите ID из Keycloak или выберите вошедшего пользователя. Новым пользователям устройства недоступны. Администратор имеет доступ ко всем устройствам.</p>
+<label>Пользователь <select id="users"></select><input id="subject" placeholder="Keycloak User ID"></label>
+<label>Разрешённые устройства (UDID / ADB serial), по одному в строке<textarea id="devices"></textarea></label>
+<button id="save">Сохранить доступ</button><p id="status" role="status"></p>
+<script>
+let grants={};const users=document.getElementById('users'),subject=document.getElementById('subject'),devices=document.getElementById('devices'),status=document.getElementById('status');
+fetch('/auth/permissions').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{grants=data.grants;users.add(new Option('Выбрать пользователя',''));for(const [id,name] of Object.entries(data.users))users.add(new Option(name+' ('+id+')',id));}).catch(()=>status.textContent='Не удалось загрузить настройки');
+function show(){devices.value=(grants[subject.value.trim()]||[]).join('\\n')}
+users.onchange=()=>{subject.value=users.value;show()};subject.onchange=show;
+document.getElementById('save').onclick=async()=>{const id=subject.value.trim();if(!id){status.textContent='Укажите User ID';return}const next={...grants,[id]:devices.value.split('\\n').map(s=>s.trim()).filter(Boolean)};try{const r=await fetch('/auth/permissions',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({grants:next})});if(!r.ok)throw Error();grants=next;status.textContent='Доступ сохранён. Пользователям нужно обновить страницу.'}catch{status.textContent='Не удалось сохранить доступ'}};
+</script></html>`;

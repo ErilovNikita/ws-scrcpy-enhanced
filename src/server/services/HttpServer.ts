@@ -1,3 +1,4 @@
+import { Auth } from '../auth/Auth';
 import * as http from 'http';
 import * as https from 'https';
 import path from 'path';
@@ -72,6 +73,7 @@ export class HttpServer extends TypedEmitter<HttpServerEvents> implements Servic
 
     public async start(): Promise<void> {
         this.mainApp = express();
+        Auth.getInstance().install(this.mainApp);
         if (HttpServer.SERVE_STATIC && HttpServer.PUBLIC_DIR) {
             this.mainApp.use(express.static(HttpServer.PUBLIC_DIR));
 

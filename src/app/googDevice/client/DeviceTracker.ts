@@ -1,3 +1,4 @@
+import { authenticationEnabled } from '../../auth';
 import { CONNECT_ADB_DEVICE } from '../../../common/AdbNetwork';
 import { createDeviceStatus } from './DeviceStatus';
 import '../../../style/devicelist.css';
@@ -401,7 +402,7 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                     encodeURIComponent(`${DeviceTracker.AttributePrefixInterfaceSelectFor}${fullName}`),
                 );
                 /// #if SCRCPY_LISTENS_ON_ALL_INTERFACES
-                device.interfaces.forEach((value) => {
+                (authenticationEnabled ? [] : device.interfaces).forEach((value) => {
                     const params = {
                         ...this.params,
                         secure: false,

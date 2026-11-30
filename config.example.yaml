@@ -38,3 +38,16 @@ remoteHostList:
     secure: true
     hostname: third-mobile-stand.example.com
     port: 8443
+
+# Optional Keycloak authentication (disabled by default).
+# Use a confidential OpenID Connect client with Standard Flow and PKCE S256.
+# Create client roles "admin" and "user"; include client roles in access tokens.
+# auth:
+#   enabled: true
+#   issuer: https://keycloak.example.com/realms/devices
+#   clientId: ws-scrcpy
+#   clientSecret: replace-with-client-secret
+#   publicUrl: https://devices.example.com
+#   permissionsFile: ./data/device-permissions.json
+#   adminRole: admin
+#   userRole: user

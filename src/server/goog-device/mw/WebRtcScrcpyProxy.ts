@@ -1,3 +1,6 @@
+import { Auth } from '../../auth/Auth';
+import { AdbUtils } from '../AdbUtils';
+import { SERVER_PORT } from '../../../common/Constants';
 import WS from 'ws';
 import { Mw, RequestParameters } from '../../mw/Mw';
 import { ACTION } from '../../../common/Action';
@@ -74,7 +77,7 @@ export class WebRtcScrcpyProxy extends Mw {
 
     private bindPeer(): void {
         this.videoChannel.onopen = () => {
-            this.connectRemoteSocket();
+            this.connectRemoteSocket().catch(() => this.ws.close(4502, 'Device connection failed'));
         };
         this.videoChannel.onclose = () => {
             if (this.remoteSocket && this.remoteSocket.readyState === this.remoteSocket.OPEN) {
@@ -104,11 +107,15 @@ export class WebRtcScrcpyProxy extends Mw {
         };
     }
 
-    private connectRemoteSocket(): void {
+    private async connectRemoteSocket(): Promise<void> {
         if (this.remoteSocket) {
             return;
         }
-        const remoteSocket = new WS(this.remoteUrl);
+        const remoteUrl = Auth.getInstance().enabled
+            ? `ws://127.0.0.1:${await AdbUtils.forward(this.udid, `tcp:${SERVER_PORT}`)}`
+            : this.remoteUrl;
+        if (this.ws.readyState !== this.ws.OPEN) return;
+        const remoteSocket = new WS(remoteUrl);
         this.remoteSocket = remoteSocket;
         remoteSocket.binaryType = 'arraybuffer';
         remoteSocket.onmessage = (event: WS.MessageEvent) => {

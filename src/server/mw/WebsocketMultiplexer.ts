@@ -1,3 +1,4 @@
+import { Auth } from '../auth/Auth';
 import { Mw, MwFactory, RequestParameters } from './Mw';
 import { ACTION } from '../../common/Action';
 import { Multiplexer } from '../../packages/multiplexer/Multiplexer';
@@ -35,7 +36,7 @@ export class WebsocketMultiplexer extends Mw {
     }
 
     public async init(): Promise<void> {
-        this.multiplexer.addEventListener('channel', this.onChannel);
+        this.multiplexer.addEventListener('channel', this.onChannel.bind(this));
     }
 
     public static registerMw(mwFactory: MwFactory): void {
@@ -47,6 +48,13 @@ export class WebsocketMultiplexer extends Mw {
     }
 
     protected onChannel({ channel, data }: { channel: Multiplexer; data: ArrayBuffer }): void {
+        const auth = Auth.getInstance();
+        auth.inherit(this.ws, channel);
+        const channelCode = Buffer.from(data).slice(0, 4).toString('utf8');
+        if (!auth.allowChannel(channel, channelCode, data.byteLength > 4 ? data.slice(4) : undefined)) {
+            channel.close(1008, 'Access denied');
+            return;
+        }
         let processed = false;
         for (const mwFactory of WebsocketMultiplexer.mwFactories.values()) {
             try {

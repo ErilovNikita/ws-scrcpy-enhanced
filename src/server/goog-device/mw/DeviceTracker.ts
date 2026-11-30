@@ -1,3 +1,4 @@
+import { Auth } from '../../auth/Auth';
 import { CONNECT_ADB_DEVICE } from '../../../common/AdbNetwork';
 import WS from 'ws';
 import { Mw, RequestParameters } from '../../mw/Mw';
@@ -46,6 +47,7 @@ export class DeviceTracker extends Mw {
     }
 
     private sendDeviceMessage = (device: GoogDeviceDescriptor): void => {
+        if (!Auth.getInstance().canUse(this.ws, device.udid)) return;
         const data: DeviceTrackerEvent<GoogDeviceDescriptor> = {
             device,
             id: this.id,
@@ -60,7 +62,7 @@ export class DeviceTracker extends Mw {
 
     private buildAndSendMessage = (list: GoogDeviceDescriptor[]): void => {
         const data: DeviceTrackerEventList<GoogDeviceDescriptor> = {
-            list,
+            list: list.filter((device) => Auth.getInstance().canUse(this.ws, device.udid)),
             id: this.id,
             name: this.adt.getName(),
         };
@@ -92,6 +94,15 @@ export class DeviceTracker extends Mw {
             console.error(`[${DeviceTracker.TAG}], Received message: ${event.data}. Error: ${error?.message}`);
             return;
         }
+        if (isConnect && !Auth.getInstance().isAdmin(this.ws)) {
+            this.sendMessage({
+                id: requestId,
+                type: CONNECT_ADB_DEVICE,
+                data: { success: false, message: 'Administrator role required' },
+            });
+            return;
+        }
+        if (!isConnect && !Auth.getInstance().canUse(this.ws, command.getUdid())) return;
         if (isConnect) {
             const { host, port } = command.getData();
             this.adt.connectNetworkDevice(host, port).then(
@@ -110,6 +121,7 @@ export class DeviceTracker extends Mw {
             );
             return;
         }
+        if (command.getType() === ControlCenterCommand.KILL_SERVER && !Auth.getInstance().isAdmin(this.ws)) return;
         this.adt.runCommand(command).catch((e) => {
             console.error(`[${DeviceTracker.TAG}], Received message: ${event.data}. Error: ${e.message}`);
         });

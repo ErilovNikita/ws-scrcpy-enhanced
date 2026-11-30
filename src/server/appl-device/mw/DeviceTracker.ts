@@ -1,3 +1,4 @@
+import { Auth } from '../../auth/Auth';
 import WS from 'ws';
 import { Mw, RequestParameters } from '../../mw/Mw';
 import { ControlCenterCommand } from '../../../common/ControlCenterCommand';
@@ -45,6 +46,7 @@ export class DeviceTracker extends Mw {
     }
 
     private sendDeviceMessage = (device: ApplDeviceDescriptor): void => {
+        if (!Auth.getInstance().canUse(this.ws, device.udid)) return;
         const data: DeviceTrackerEvent<ApplDeviceDescriptor> = {
             device,
             id: this.id,
@@ -59,7 +61,7 @@ export class DeviceTracker extends Mw {
 
     private buildAndSendMessage = (list: ApplDeviceDescriptor[]): void => {
         const data: DeviceTrackerEventList<ApplDeviceDescriptor> = {
-            list,
+            list: list.filter((device) => Auth.getInstance().canUse(this.ws, device.udid)),
             id: this.id,
             name: this.icc.getName(),
         };
@@ -78,6 +80,7 @@ export class DeviceTracker extends Mw {
             console.error(`[${DeviceTracker.TAG}], Received message: ${event.data}. Error: ${error.message}`);
             return;
         }
+        if (!Auth.getInstance().canUse(this.ws, command.getUdid())) return;
         this.icc.runCommand(command).catch((error) => {
             console.error(`[${DeviceTracker.TAG}], Received message: ${event.data}. Error: ${error.message}`);
         });

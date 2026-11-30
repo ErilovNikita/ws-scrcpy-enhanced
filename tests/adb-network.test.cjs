@@ -55,6 +55,7 @@ const { ControlCenter } = load('src/server/goog-device/services/ControlCenter.ts
     await assert.rejects(center.connectNetworkDevice('192.168.1.2', 5555), /не готово/);
     assert.strictEqual(added.length, 1);
     const { DeviceTracker } = load('src/server/goog-device/mw/DeviceTracker.ts', {
+        '../../auth/Auth': {Auth: {getInstance: () => ({isAdmin: () => true, canUse: () => true})}},
         '../../mw/Mw': { Mw: class {} },
         '../services/ControlCenter': {},
         '../../../common/ControlCenterCommand': { ControlCenterCommand },
