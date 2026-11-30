@@ -1,3 +1,4 @@
+import { Auth } from './auth/Auth';
 import '../../LICENSE';
 import * as readline from 'readline';
 import { Config } from './Config';
@@ -29,6 +30,17 @@ async function loadGoogModules() {
     const { WebsocketProxyOverAdb } = await import('./goog-device/mw/WebsocketProxyOverAdb');
     const { WebRtcScrcpyProxy } = await import('./goog-device/mw/WebRtcScrcpyProxy');
 
+    Auth.getInstance().registerDeviceProvider('android', () =>
+        ControlCenter.getInstance()
+            .getDevices()
+            .map((device) => ({
+                udid: device.udid,
+                name:
+                    [device['ro.product.manufacturer'], device['ro.product.model']].filter(Boolean).join(' ') ||
+                    device.udid,
+                state: device.state,
+            })),
+    );
     if (config.runLocalGoogTracker) {
         mw2List.push(DeviceTracker);
     }
@@ -72,6 +84,15 @@ async function loadApplModules() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (global as any)._global_npmlog = npmlog;
 
+    Auth.getInstance().registerDeviceProvider('ios', () =>
+        ControlCenter.getInstance()
+            .getDevices()
+            .map((device) => ({
+                udid: device.udid,
+                name: device.name || device.model || device.udid,
+                state: device.state,
+            })),
+    );
     if (config.runLocalApplTracker) {
         mw2List.push(DeviceTracker);
     }

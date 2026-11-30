@@ -68,7 +68,12 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     session.admin = false;
     let result = reply(); routes['GET /auth/permissions'](req, result); assert.strictEqual(result.statusCode, 403);
     result = reply(); middleware[0]({ ...req, method: 'PUT', headers: { ...req.headers, origin: 'https://evil.example' } }, result, () => assert.fail('CSRF bypass')); assert.strictEqual(result.statusCode, 403);
+    result = reply(); routes['GET /auth/devices'](req, result); assert.strictEqual(result.statusCode, 403);
     session.admin = true;
+    auth.registerDeviceProvider('android', () => [{udid:'phone',name:'Google Pixel',state:'device'}]);
+    result = reply(); routes['GET /auth/devices'](req, result);
+    assert.strictEqual(result.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(result.body.devices)), [{udid:'phone',name:'Google Pixel',state:'device',type:'android'}]);
     const userSocket = socket();
     auth.sessions.set('ordinary', { sub:'ordinary', admin:false, expires: Date.now()+60000, sockets:new Set([userSocket]) });
     result = reply(); routes['PUT /auth/permissions']({ ...req, body: { grants: { 'user-id': ['phone'] } } }, result);
