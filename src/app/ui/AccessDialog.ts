@@ -1,0 +1,358 @@
+import '../../style/access-dialog.css';
+
+type Device = { udid: string; name: string; type: string; state: string };
+type Profile = { name: string; picture?: string; email?: string; admin?: boolean };
+type Grants = Record<string, string[]>;
+
+function createAvatar(name: string, picture?: string): HTMLElement {
+    const avatar = document.createElement('span');
+    avatar.className = 'access-user-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part.charAt(0))
+        .join('')
+        .toLocaleUpperCase();
+    if (picture) {
+        try {
+            const url = new URL(picture, location.origin);
+            if (url.protocol === 'https:' || (url.protocol === 'http:' && location.protocol === 'http:')) {
+                const image = document.createElement('img');
+                image.src = url.toString();
+                image.alt = '';
+                image.referrerPolicy = 'no-referrer';
+                image.onerror = () => image.remove();
+                avatar.appendChild(image);
+            }
+        } catch {
+            /* Keep initials for invalid avatar URLs. */
+        }
+    }
+    return avatar;
+}
+
+export function openAccessDialog(): void {
+    const existing = document.querySelector<HTMLDialogElement>('.access-dialog');
+    if (existing) {
+        existing.focus();
+        return;
+    }
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'access-dialog';
+    dialog.setAttribute('aria-labelledby', 'access-title');
+    dialog.innerHTML = ACCESS_FORM;
+    const get = <T extends HTMLElement>(id: string): T =>
+        dialog.querySelector<T>(`#${id.startsWith('access-') ? id : `access-${id}`}`)!;
+    const form = get<HTMLFormElement>('access-form');
+    const fields = get<HTMLFieldSetElement>('fields');
+    const users = get<HTMLDetailsElement>('users');
+    const userSearch = get<HTMLInputElement>('user-search');
+    const userOptions = get<HTMLElement>('user-options');
+    const userSummary = get<HTMLElement>('user-summary');
+    let knownUsers = new Map<string, string>();
+    let selectedUser = '';
+    let profiles: Record<string, Profile> = {};
+    const picker = get<HTMLDetailsElement>('devices');
+    const search = get<HTMLInputElement>('device-search');
+    const options = get<HTMLElement>('device-options');
+    const summary = get<HTMLElement>('device-summary');
+    const status = get<HTMLElement>('status');
+    const save = get<HTMLButtonElement>('save');
+    const retry = get<HTMLButtonElement>('retry');
+    const discard = dialog.querySelector<HTMLButtonElement>('.cancel')!;
+    const closeButton = dialog.querySelector<HTMLButtonElement>('.close')!;
+    const abort = new AbortController();
+    let grants: Grants = {};
+    let available: Device[] = [];
+    let selected = new Set<string>();
+    let dirty = false;
+    let loading = true;
+    let saving = false;
+    const showStatus = (text: string, kind = ''): void => {
+        status.textContent = text;
+        status.className = `status ${kind}`;
+        status.hidden = !text;
+    };
+    const update = (): void => {
+        get('count').textContent = `Устройств: ${selected.size}`;
+        get('device-summary-text').textContent = selected.size
+            ? `Выбрано устройств: ${selected.size}`
+            : 'Выбрать устройства';
+        save.disabled = loading || saving || !selectedUser;
+    };
+    const render = (): void => {
+        options.replaceChildren();
+        const known = new Map(available.map((device) => [device.udid, device]));
+        selected.forEach((id) => {
+            if (!known.has(id)) known.set(id, { udid: id, name: id, state: 'unavailable', type: '' });
+        });
+        const query = search.value.trim().toLocaleLowerCase('ru');
+        for (const device of known.values()) {
+            if (!`${device.name} ${device.udid}`.toLocaleLowerCase('ru').includes(query)) continue;
+            const row = document.createElement('label');
+            row.className = 'device-option';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = selected.has(device.udid);
+            checkbox.onchange = () => {
+                if (checkbox.checked) selected.add(device.udid);
+                else selected.delete(device.udid);
+                dirty = true;
+                showStatus('');
+                update();
+            };
+            const text = document.createElement('span');
+            const name = document.createElement('strong');
+            name.textContent = device.name || device.udid;
+            const detail = document.createElement('small');
+            detail.textContent = [
+                device.udid,
+                device.type === 'android' ? 'Android' : device.type === 'ios' ? 'iOS' : '',
+                device.state === 'unavailable'
+                    ? 'Сейчас недоступно'
+                    : device.state === 'offline'
+                    ? 'Не в сети'
+                    : device.state === 'unauthorized'
+                    ? 'Нужна авторизация на устройстве'
+                    : '',
+            ]
+                .filter(Boolean)
+                .join(' · ');
+            text.append(name, detail);
+            row.append(checkbox, text);
+            options.appendChild(row);
+        }
+        if (!options.childElementCount) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = query ? 'Устройства не найдены.' : 'На сервере пока нет устройств.';
+            options.appendChild(empty);
+        }
+    };
+    const renderUsers = (): void => {
+        userOptions.replaceChildren();
+        const query = userSearch.value.trim().toLocaleLowerCase('ru');
+        for (const [id, name] of knownUsers) {
+            if (!`${name} ${id}`.toLocaleLowerCase('ru').includes(query)) continue;
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'picker-user';
+            row.setAttribute('aria-pressed', String(id === selectedUser));
+            const text = document.createElement('span');
+            const title = document.createElement('strong');
+            title.textContent = name;
+            const detail = document.createElement('small');
+            const profile = profiles[id];
+            detail.textContent =
+                profile?.admin === true
+                    ? 'Администратор'
+                    : profile?.admin === false
+                    ? 'Пользователь'
+                    : 'Роль неизвестна';
+            const avatar = createAvatar(profile?.name || name, profile?.picture);
+            row.appendChild(avatar);
+            text.append(title, detail);
+            row.appendChild(text);
+            row.onclick = () => {
+                if (dirty && !window.confirm('Сменить пользователя без сохранения изменений?')) return;
+                selectedUser = id;
+                users.open = false;
+                showUser();
+                userSummary.focus();
+            };
+            userOptions.appendChild(row);
+        }
+        if (!userOptions.childElementCount) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = query ? 'Пользователи не найдены.' : 'Пользователи ещё не входили в приложение.';
+            userOptions.appendChild(empty);
+        }
+    };
+    const showUser = (): void => {
+        const id = selectedUser;
+        const selectedProfile = profiles[id];
+        const userText = get('user-summary-text');
+        userText.replaceChildren();
+        if (id) {
+            const identity = document.createElement('span');
+            identity.className = 'selected-user-identity';
+            const name = document.createElement('strong');
+            name.textContent = selectedProfile?.name || knownUsers.get(id) || id;
+            const role = document.createElement('small');
+            role.textContent =
+                selectedProfile?.admin === true
+                    ? 'Администратор'
+                    : selectedProfile?.admin === false
+                    ? 'Пользователь'
+                    : 'Роль неизвестна';
+            identity.append(name, role);
+            userText.append(createAvatar(name.textContent, selectedProfile?.picture), identity);
+        } else userText.textContent = 'Выбрать пользователя';
+        renderUsers();
+        selected = new Set(Object.prototype.hasOwnProperty.call(grants, id) ? grants[id] : []);
+        search.value = '';
+        dirty = false;
+        render();
+        showStatus('');
+        update();
+    };
+    const load = async (): Promise<void> => {
+        loading = true;
+        fields.disabled = true;
+        retry.hidden = true;
+        update();
+        showStatus('Загружаем настройки…');
+        try {
+            const responses = await Promise.all(
+                ['/auth/permissions', '/auth/devices'].map((url) => fetch(url, { signal: abort.signal })),
+            );
+            if (responses.some((response) => response.status === 401 || response.status === 403 || response.redirected))
+                throw Error('Сессия завершена или недостаточно прав. Войдите снова.');
+            if (responses.some((response) => !response.ok))
+                throw Error('Не удалось загрузить настройки. Попробуйте ещё раз.');
+            const [permissions, devices] = await Promise.all(responses.map((response) => response.json()));
+            if (!dialog.isConnected) return;
+            grants = permissions.grants;
+            profiles = permissions.profiles || {};
+            available = devices.devices;
+            const known = new Map<string, string>(Object.keys(grants).map((id) => [id, id]));
+            Object.entries(permissions.users as Record<string, string>).forEach(([id, name]) => known.set(id, name));
+            Object.entries(profiles).forEach(([id, profile]) => known.set(id, profile.name));
+            knownUsers = new Map(Array.from(known).sort((a, b) => a[1].localeCompare(b[1], 'ru')));
+            fields.disabled = false;
+            showUser();
+        } catch (error) {
+            if (abort.signal.aborted) return;
+            showStatus(error instanceof Error ? error.message : 'Не удалось загрузить настройки.', 'error');
+            retry.hidden = false;
+        } finally {
+            loading = false;
+            update();
+        }
+    };
+    const confirmDiscard = (): boolean => !dirty || window.confirm('Закрыть настройки без сохранения изменений?');
+    const close = (): void => {
+        if (!saving && confirmDiscard()) dialog.close();
+    };
+    closeButton.onclick = close;
+    discard.onclick = close;
+    dialog.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        close();
+    });
+    dialog.addEventListener('click', (event) => {
+        const rect = dialog.getBoundingClientRect();
+        if (
+            event.target === dialog &&
+            (event.clientX < rect.left ||
+                event.clientX > rect.right ||
+                event.clientY < rect.top ||
+                event.clientY > rect.bottom)
+        )
+            close();
+        if (event.target instanceof Node) {
+            if (!picker.contains(event.target)) picker.open = false;
+            if (!users.contains(event.target)) users.open = false;
+        }
+    });
+    for (const [dropdown, trigger] of [
+        [picker, summary],
+        [users, userSummary],
+    ] as const) {
+        dropdown.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && dropdown.open) {
+                event.preventDefault();
+                event.stopPropagation();
+                dropdown.open = false;
+                trigger.focus();
+            }
+        });
+        dropdown.addEventListener('toggle', () => {
+            if (dropdown.open) {
+                (dropdown === users ? picker : users).open = false;
+            }
+        });
+    }
+    search.oninput = render;
+    userSearch.oninput = renderUsers;
+    retry.onclick = () => {
+        void load();
+    };
+    form.onsubmit = async (event): Promise<void> => {
+        event.preventDefault();
+        if (loading || saving || !form.reportValidity()) return;
+        const id = selectedUser;
+        if (!id) {
+            userSummary.focus();
+            return;
+        }
+        const next = { ...grants, [id]: Array.from(selected) };
+        saving = true;
+        fields.disabled = true;
+        closeButton.disabled = true;
+        discard.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        update();
+        save.textContent = 'Сохраняем…';
+        try {
+            const response = await fetch('/auth/permissions', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ grants: next }),
+            });
+            if (response.status === 401 || response.status === 403 || response.redirected)
+                throw Error('Сессия завершена или недостаточно прав. Войдите снова.');
+            if (!response.ok) throw Error('Не удалось сохранить доступ. Попробуйте ещё раз.');
+            grants = next;
+            dirty = false;
+            render();
+            showStatus('Доступ сохранён. Пользователям нужно обновить страницу устройств.', 'success');
+        } catch (error) {
+            showStatus(error instanceof Error ? error.message : 'Не удалось сохранить доступ.', 'error');
+        } finally {
+            saving = false;
+            fields.disabled = false;
+            closeButton.disabled = false;
+            discard.disabled = false;
+            form.removeAttribute('aria-busy');
+            save.textContent = 'Сохранить доступ';
+            update();
+        }
+    };
+    const beforeUnload = (event: BeforeUnloadEvent): void => {
+        if (dirty || saving) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    dialog.addEventListener('close', () => {
+        abort.abort();
+        window.removeEventListener('beforeunload', beforeUnload);
+        dialog.remove();
+        if (previousFocus?.isConnected) previousFocus.focus();
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    closeButton.focus();
+    void load();
+}
+
+const ACCESS_FORM = `
+<div class="heading"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><button class="close" type="button" aria-label="Закрыть настройки">×</button></div>
+<h2 id="access-title">Доступ к устройствам</h2>
+<p class="description">Выберите пользователя и укажите устройства, с которыми он сможет работать.</p>
+<form id="access-form">
+<fieldset id="access-fields" disabled>
+<div class="field"><span class="label" id="access-users-label">Пользователь</span><details id="access-users" class="device-picker" aria-labelledby="access-users-label"><summary id="access-user-summary"><span id="access-user-summary-text">Выбрать пользователя</span><svg class="picker-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="picker-content"><input id="access-user-search" type="search" placeholder="Найти пользователя…" aria-label="Поиск пользователей" autocomplete="off"><div id="access-user-options" class="device-options"></div></div></details></div>
+<div class="field"><div class="device-heading"><label for="access-devices">Разрешённые устройства</label><span class="count" id="access-count">Устройств: 0</span></div><details id="access-devices" class="device-picker"><summary id="access-device-summary"><span id="access-device-summary-text">Выбрать устройства</span><svg class="picker-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="picker-content"><input id="access-device-search" type="search" placeholder="Найти устройство…" aria-label="Поиск устройств" autocomplete="off"><div id="access-device-options" class="device-options"></div></div></details><p class="hint" id="access-devices-help">Отметьте устройства, доступные пользователю. Если ничего не выбрано, доступ закрыт.</p></div>
+</fieldset>
+<div class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span>Ограничения действуют для пользователей. Администраторы имеют доступ ко всем устройствам.</span></div>
+<p id="access-status" class="status" role="status" aria-live="polite">Загружаем настройки…</p><button id="access-retry" class="retry" type="button" hidden>Повторить загрузку</button>
+<div class="footer"><button class="cancel" type="button">Отмена</button><button id="access-save" class="primary" type="submit" disabled>Сохранить доступ</button></div>
+</form>
+`;

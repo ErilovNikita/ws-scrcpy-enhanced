@@ -1,3 +1,4 @@
+import { mountUserMenu } from '../auth';
 import '../../style/all-devices.css';
 import SvgImage from '../ui/SvgImage';
 
@@ -62,7 +63,12 @@ export class AllDevicesView {
         const note = document.createElement('span');
         note.className = 'all-devices-note';
         note.textContent = 'Живые экраны · без звука';
-        header.append(heading, note);
+        const actions = document.createElement('div');
+        actions.className = 'all-devices-user-actions';
+        actions.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap';
+        actions.appendChild(note);
+        mountUserMenu(actions);
+        header.append(heading, actions);
         this.grid.className = 'all-devices-grid';
         this.empty.className = 'all-devices-empty';
         this.empty.textContent = 'Ожидаем подключения к серверу…';

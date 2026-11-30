@@ -31,6 +31,7 @@ const context = { exports: {}, document, location, URL, URLSearchParams,
     setTimeout: (fn) => { timers.set(++timerId, fn); return timerId; },
     clearTimeout: (id) => timers.delete(id),
     require: (id) => {
+        if (id === '../auth') return {mountUserMenu: () => {}};
         if (id.endsWith('.css')) return {};
         if (id === '../ui/SvgImage') return { __esModule: true, default: { Icon: {}, create: () => new Element('svg') } };
         throw new Error(id);

@@ -1,0 +1,181 @@
+.user-menu {
+    position: relative;
+    margin-left: 0;
+    flex-shrink: 0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: hsl(215, 28%, 18%);
+}
+.user-card {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    height: 34px;
+    min-height: 34px;
+    max-width: 260px;
+    padding: 3px 10px 3px 3px;
+    border: 1px solid var(--device-border-color, hsl(216, 20%, 88%));
+    border-radius: 999px;
+    background: var(--device-surface-color, #fff);
+    color: var(--text-color, hsl(215, 28%, 18%));
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    transition: background-color 150ms, border-color 150ms;
+}
+.user-card::-webkit-details-marker {
+    display: none;
+}
+.user-card:hover,
+.user-menu[open] .user-card {
+    background: var(--device-list-hover-color, hsl(210, 60%, 97%));
+    border-color: var(--device-accent-color, hsl(207, 87%, 48%));
+}
+.user-card:focus-visible,
+.user-menu-item:focus-visible {
+    outline: 2px solid hsl(207, 87%, 48%);
+    outline-offset: 3px;
+}
+.user-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    border-radius: 50%;
+    background: var(--device-list-hover-color, hsl(210, 60%, 97%));
+    color: var(--device-muted-color, hsl(215, 14%, 48%));
+    font-size: 13px;
+    font-weight: 650;
+}
+.user-avatar img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.user-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+}
+.user-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 13px;
+}
+.user-menu-profile {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 12px 12px;
+    margin-bottom: 5px;
+    border-bottom: 1px solid var(--device-border-color, hsl(216, 20%, 88%));
+}
+.user-role {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+}
+.user-email {
+    color: var(--device-muted-color, hsl(215, 14%, 48%));
+    font-size: 12px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+.user-chevron {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    margin-left: 2px;
+    transform-origin: 50% 50%;
+    color: hsl(215, 14%, 48%);
+    transition: transform 150ms;
+}
+.user-chevron svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+.user-menu[open] .user-chevron {
+    transform: rotate(180deg);
+}
+.user-dropdown {
+    position: absolute;
+    z-index: 100;
+    right: 0;
+    top: calc(100% + 8px);
+    width: 220px;
+    max-width: calc(100vw - 32px);
+    padding: 6px;
+    border: 1px solid hsl(216, 20%, 88%);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 12px 36px rgb(20 35 55 / 14%);
+}
+.user-menu .user-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 32px;
+    padding: 6px 10px;
+    line-height: 20px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: hsl(215, 28%, 18%);
+    font: 500 13px 'Segoe UI', system-ui, sans-serif;
+    text-decoration: none;
+    cursor: pointer;
+    text-align: left;
+}
+.user-menu-item > span:first-child {
+    width: 18px;
+    text-align: center;
+    font-size: 18px;
+}
+.user-menu .user-menu-item:hover {
+    background: hsl(210, 60%, 97%);
+}
+.user-menu .user-logout {
+    color: #a82d36;
+}
+.user-menu .user-logout:hover {
+    background: #fff0f1;
+}
+.user-menu-item:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+.user-menu-error {
+    margin: 6px;
+    font-size: 12px;
+    color: #a82d36;
+    line-height: 1.5;
+}
+@media (max-width: 480px) {
+    .user-menu {
+        margin-left: 0;
+    }
+    .user-card {
+        max-width: 180px;
+    }
+}
+
+.user-menu-divider {
+    height: 1px;
+    margin: 6px 6px;
+    background: var(--device-border-color, hsl(216, 20%, 88%));
+}

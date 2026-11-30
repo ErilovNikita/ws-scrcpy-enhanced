@@ -1,3 +1,4 @@
+import { authenticationEnabled, mountUserMenu } from '../auth';
 import { AllDevicesView, ALL_DEVICES_ACTION } from './AllDevicesView';
 import { openAddDeviceDialog } from '../ui/AddDeviceDialog';
 import { ManagerClient } from './ManagerClient';
@@ -373,7 +374,9 @@ export abstract class BaseDeviceTracker<DD extends BaseDeviceDescriptor, TE exte
             actions.setAttribute('aria-label', 'Действия с устройствами');
             const buttons = [
                 { label: 'Открыть все устройства', icon: Icon.OPEN_DEVICES, primary: false },
-                { label: 'Добавить устройство', icon: Icon.ADD_DEVICE, primary: true },
+                ...(!authenticationEnabled
+                    ? [{ label: 'Добавить устройство', icon: Icon.ADD_DEVICE, primary: true }]
+                    : []),
             ];
             buttons.forEach(({ label, icon, primary }) => {
                 const button = document.createElement('button');
@@ -397,6 +400,7 @@ export abstract class BaseDeviceTracker<DD extends BaseDeviceDescriptor, TE exte
                 }
                 actions.appendChild(button);
             });
+            mountUserMenu(actions, () => openAddDeviceDialog((host, port) => this.connectNetworkDevice(host, port)));
             header.append(heading, actions);
             devices.appendChild(header);
             document.body.appendChild(devices);

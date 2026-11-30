@@ -54,8 +54,9 @@ const { ControlCenter } = load('src/server/goog-device/services/ControlCenter.ts
     devices = [];
     await assert.rejects(center.connectNetworkDevice('192.168.1.2', 5555), /не готово/);
     assert.strictEqual(added.length, 1);
+    let administrator = true;
     const { DeviceTracker } = load('src/server/goog-device/mw/DeviceTracker.ts', {
-        '../../auth/Auth': {Auth: {getInstance: () => ({isAdmin: () => true, canUse: () => true})}},
+        '../../auth/Auth': {Auth: {getInstance: () => ({isAdmin: () => administrator, canUse: () => true})}},
         '../../mw/Mw': { Mw: class {} },
         '../services/ControlCenter': {},
         '../../../common/ControlCenterCommand': { ControlCenterCommand },
@@ -80,5 +81,11 @@ const { ControlCenter } = load('src/server/goog-device/services/ControlCenter.ts
     await new Promise((resolve) => setImmediate(resolve));
     assert.strictEqual(responses[2].id, 44);
     assert.strictEqual(responses[2].data.message, 'Connection refused');
+    administrator = false;
+    tracker.adt.connectNetworkDevice = () => { assert.fail('Non-admin must not connect devices'); };
+    send(45);
+    assert.strictEqual(responses[3].id, 45);
+    assert.strictEqual(responses[3].data.success, false);
+    assert.strictEqual(responses[3].data.message, 'Administrator role required');
     console.log('ADB network validation, connection and response tests passed');
 })().catch((error) => { console.error(error); process.exitCode = 1; });
