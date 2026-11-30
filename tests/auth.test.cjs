@@ -83,6 +83,17 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     const res = { cookie: (...args) => cookies.push(args), redirect: (url) => { res.location = url; } };
     await auth.login('code', 'verifier', { headers: {} }, res);
     assert.strictEqual(res.location, '/'); assert(cookies.some(([name]) => name === 'scrcpy_session'));
+    const validClaims = { active: true, sub: 'new-user', iss: config.issuer, client_id: config.clientId, exp: Math.floor(Date.now()/1000)+60 };
+    for (const [claims, reason] of [
+        [validClaims, /required client role missing/],
+        [{ ...validClaims, iss: 'https://other.example/realms/test' }, /issuer mismatch/],
+        [{ ...validClaims, client_id: 'other-client' }, /client ID mismatch/],
+        [{ ...validClaims, exp: 0 }, /expired/],
+    ]) {
+        let request = 0;
+        auth.post = async () => ++request === 1 ? {access_token: 'opaque'} : claims;
+        await assert.rejects(auth.login('code', 'verifier', {headers: {}}, res), reason);
+    }
     auth.post = async () => ({ active: false });
     await assert.rejects(auth.login('code', 'verifier', { headers: {} }, res), /Invalid token/);
     fs.rmSync(dir, { recursive: true, force: true });

@@ -108,8 +108,16 @@ export class Auth {
                     });
                     response.on('end', () => {
                         try {
-                            if (response.statusCode !== 200) throw Error('Keycloak request failed');
-                            resolve(JSON.parse(data));
+                            if (response.statusCode !== 200) {
+                                throw Error(`Keycloak ${endpoint}: HTTP ${response.statusCode}`);
+                            }
+                            let parsed: unknown;
+                            try {
+                                parsed = JSON.parse(data);
+                            } catch {
+                                throw Error(`Keycloak ${endpoint}: invalid JSON response`);
+                            }
+                            resolve(parsed);
                         } catch (error) {
                             reject(error);
                         }
@@ -172,9 +180,11 @@ export class Auth {
                 return;
             }
             this.setCookie(res, 'scrcpy_state', '', 0);
-            this.login(req.query.code, pending.verifier, req, res).catch(() =>
-                res.status(403).send('Login failed or required role missing'),
-            );
+            this.login(req.query.code, pending.verifier, req, res).catch((error: Error & { code?: string }) => {
+                // Never log authorization codes, tokens, client secrets or raw Keycloak responses.
+                console.error('[Auth] Login failed:', error.code || error.message);
+                res.status(403).send('Login failed or required role missing');
+            });
         });
         app.use((req, res, next) => {
             const session = this.session(req);
@@ -250,16 +260,17 @@ export class Auth {
         const claims = await this.post('token/introspect', { token: token.access_token });
         const roles = claims.resource_access?.[this.config.clientId!]?.roles || [];
         const admin = roles.includes(this.config.adminRole || 'admin');
-        if (
-            !claims.active ||
-            !claims.sub ||
-            claims.iss !== this.config.issuer!.replace(/\/$/, '') ||
-            claims.client_id !== this.config.clientId ||
-            (!admin && !roles.includes(this.config.userRole || 'user')) ||
-            !Number.isFinite(claims.exp) ||
-            claims.exp * 1000 <= Date.now()
-        )
-            throw Error('Invalid token');
+        if (!claims.active) throw Error('Invalid token: inactive');
+        if (typeof claims.sub !== 'string' || !claims.sub) throw Error('Invalid token: missing subject');
+        if (claims.iss !== this.config.issuer!.replace(/\/$/, '')) throw Error('Invalid token: issuer mismatch');
+        if (claims.client_id !== this.config.clientId) throw Error('Invalid token: client ID mismatch');
+        if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now())
+            throw Error('Invalid token: expired or missing expiry');
+        if (!admin && !roles.includes(this.config.userRole || 'user')) {
+            throw Error(
+                'Invalid token: required client role missing in introspection (check role assignments and mapper)',
+            );
+        }
         this.removeSession(this.cookie(req, 'scrcpy_session'));
         const id = random();
         this.sessions.set(id, {
