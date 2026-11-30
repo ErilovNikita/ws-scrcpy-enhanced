@@ -1,3 +1,4 @@
+import { initializeAuth } from './auth';
 import { AllDevicesView, ALL_DEVICES_ACTION } from './client/AllDevicesView';
 import '../style/app.css';
 import { StreamClientScrcpy } from './googDevice/client/StreamClientScrcpy';
@@ -9,6 +10,7 @@ import { installHashNavigation } from './navigation';
 installHashNavigation();
 
 window.onload = async function (): Promise<void> {
+    await initializeAuth();
     const hash = location.hash.replace(/^#!/, '');
     const parsedQuery = new URLSearchParams(hash);
     const action = parsedQuery.get('action');

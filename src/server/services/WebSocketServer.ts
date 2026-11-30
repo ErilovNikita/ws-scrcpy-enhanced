@@ -1,3 +1,4 @@
+import { Auth } from '../auth/Auth';
 import { Server as WSServer } from 'ws';
 import WS from 'ws';
 import { Service } from './Service';
@@ -38,6 +39,11 @@ export class WebSocketServer implements Service {
                 return;
             }
             const url = new URL(request.url, 'https://example.org/');
+            const auth = Auth.getInstance();
+            if (!auth.attach(ws, request) || !auth.allowRequest(ws, url)) {
+                ws.close(1008, 'Access denied');
+                return;
+            }
             const action = url.searchParams.get('action') || '';
             let processed = false;
             for (const mwFactory of this.mwFactories.values()) {

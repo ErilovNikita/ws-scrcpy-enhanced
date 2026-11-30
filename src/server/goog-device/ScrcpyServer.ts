@@ -1,9 +1,11 @@
+import { Auth } from '../auth/Auth';
 import '../../../vendor/Genymobile/scrcpy/scrcpy-server.jar';
 import '../../../vendor/Genymobile/scrcpy/LICENSE';
 
 import { Device } from './Device';
 import {
     ARGS_STRING,
+    SERVER_PORT,
     SERVER_OPTIONS,
     SERVER_PACKAGE,
     SERVER_PROCESS_NAME,
@@ -92,7 +94,10 @@ export class ScrcpyServer {
                 }
                 const versionString = args[1];
                 if (versionString === SERVER_VERSION) {
-                    if (SERVER_OPTIONS.every((option) => args.includes(option))) {
+                    if (
+                        SERVER_OPTIONS.every((option) => args.includes(option)) &&
+                        (!Auth.getInstance().enabled || args[5] === 'false')
+                    ) {
                         serverPid.push(pid);
                     } else {
                         console.log(device.TAG, `Restarting server with updated options (PID: ${pid})`);
@@ -130,7 +135,11 @@ export class ScrcpyServer {
         await this.copyServer(device);
 
         const params: WaitForPidParams = { tryCounter: 0, processExited: false, lookPidFile: true };
-        const runPromise = device.runShellCommandAdb(RUN_COMMAND);
+        const runPromise = device.runShellCommandAdb(
+            Auth.getInstance().enabled
+                ? RUN_COMMAND.replace(` ${SERVER_PORT} true `, ` ${SERVER_PORT} false `)
+                : RUN_COMMAND,
+        );
         runPromise
             .then((out) => {
                 if (device.isConnected()) {

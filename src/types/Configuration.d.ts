@@ -37,10 +37,22 @@ export interface ServerItem {
 
 // The configuration file must contain a single object with this structure
 export interface Configuration {
+    auth?: KeycloakConfiguration;
     server?: ServerItem[];
     runApplTracker?: boolean;
     announceApplTracker?: boolean;
     runGoogTracker?: boolean;
     announceGoogTracker?: boolean;
     remoteHostList?: HostsItem[];
+}
+
+export interface KeycloakConfiguration {
+    enabled?: boolean;
+    issuer?: string;
+    clientId?: string;
+    clientSecret?: string;
+    publicUrl?: string;
+    permissionsFile?: string;
+    adminRole?: string;
+    userRole?: string;
 }
