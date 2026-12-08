@@ -44,7 +44,7 @@ const { Auth } = require('../src/server/auth/Auth');
     });
     try {
         assert.equal(new Auth({}).isRequestAdmin({headers:{}}), false);
-        assert.deepEqual(await integration.devices(), [{udid:'phone',name:'My phone',type:'home-assistant',state:''}]);
+        assert.deepEqual(await integration.devices(), [{udid:'phone',name:'My phone',type:'home-assistant',state:'',entityIds:['notify.phone','notify.phone_2']}]);
         await assert.rejects(new HomeAssistant({...config,token:'wrong'}, {}).devices());
         for (const endpoint of ['status','devices','mappings']) assert.equal((await request(endpoint,'GET',undefined,false)).status,403);
         assert.equal((await request('mappings','PUT',{grants:{alice:['phone']}},false)).status,403);

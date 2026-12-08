@@ -5,7 +5,7 @@ import * as path from 'path';
 import { HomeAssistantConfiguration } from '../../types/Configuration';
 import { Auth } from '../auth/Auth';
 
-type Device = { udid: string; name: string; type: string; state: string };
+type Device = { udid: string; name: string; type: string; state: string; entityIds: string[] };
 type RegistryDevice = { id: string; name_by_user?: string; name?: string };
 type RegistryEntity = { entity_id: string; device_id?: string | null };
 type Mappings = Record<string, string[]>;
@@ -28,7 +28,7 @@ export class HomeAssistant {
             });
             let settled = false;
             let registryDevices: RegistryDevice[] | undefined;
-            let notifyDeviceIds: Set<string> | undefined;
+            let notifyEntities: RegistryEntity[] | undefined;
             const finish = (devices?: Device[]): void => {
                 if (settled) return;
                 settled = true;
@@ -53,26 +53,28 @@ export class HomeAssistant {
                         if (!message.success || !Array.isArray(message.result)) return finish();
                         if (message.id === 1) registryDevices = message.result;
                         else {
-                            notifyDeviceIds = new Set(
-                                (message.result as RegistryEntity[])
-                                    .filter(
-                                        (entity) =>
-                                            typeof entity.entity_id === 'string' &&
-                                            entity.entity_id.startsWith('notify.') &&
-                                            typeof entity.device_id === 'string',
-                                    )
-                                    .map((entity) => entity.device_id!),
+                            notifyEntities = (message.result as RegistryEntity[]).filter(
+                                (entity) =>
+                                    typeof entity.entity_id === 'string' &&
+                                    entity.entity_id.startsWith('notify.') &&
+                                    typeof entity.device_id === 'string',
                             );
                         }
-                        if (registryDevices && notifyDeviceIds) {
-                            const ids = notifyDeviceIds;
+                        if (registryDevices && notifyEntities) {
+                            const entitiesByDevice = new Map<string, string[]>();
+                            for (const entity of notifyEntities) {
+                                const ids = entitiesByDevice.get(entity.device_id!) || [];
+                                ids.push(entity.entity_id);
+                                entitiesByDevice.set(entity.device_id!, ids);
+                            }
                             finish(
                                 registryDevices
-                                    .filter((device) => ids.has(device.id))
+                                    .filter((device) => entitiesByDevice.has(device.id))
                                     .map((device) => {
                                         if (typeof device.id !== 'string' || !device.id) throw Error('Invalid device');
                                         return {
                                             udid: device.id,
+                                            entityIds: entitiesByDevice.get(device.id)!.sort(),
                                             name: device.name_by_user || device.name || device.id,
                                             type: 'home-assistant',
                                             state: '',

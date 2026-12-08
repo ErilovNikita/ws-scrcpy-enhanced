@@ -1,6 +1,6 @@
 import '../../style/access-dialog.css';
 
-type Device = { udid: string; name: string; type: string; state: string };
+type Device = { udid: string; name: string; type: string; state: string; entityIds?: string[] };
 type Profile = { name: string; picture?: string; email?: string; admin?: boolean };
 type Grants = Record<string, string[]>;
 
@@ -48,13 +48,43 @@ export function openAccessDialog(homeAssistant = false): void {
     integrationTip.className = 'integration-tip';
     integrationTip.setAttribute('role', 'status');
     integrationTip.setAttribute('aria-live', 'polite');
-    const tipLabel = document.createElement('strong');
-    tipLabel.textContent = 'TIP';
-    const tipText = document.createElement('span');
-    integrationTip.append(tipLabel, tipText);
-    const updateIntegrationTip = (message: string, state = 'pending'): void => {
+    const tipIcon = document.createElement('span');
+    tipIcon.className = 'integration-tip-icon';
+    tipIcon.setAttribute('aria-hidden', 'true');
+    tipIcon.innerHTML =
+        '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.1 14.5a6 6 0 1 1 7.8 0c-.9.7-1.4 1.4-1.4 2.5h-5c0-1.1-.5-1.8-1.4-2.5Z"/></svg>';
+    const tipContent = document.createElement('div');
+    tipContent.className = 'integration-tip-content';
+    const tipTitle = document.createElement('strong');
+    tipTitle.className = 'integration-tip-title';
+    const tipText = document.createElement('p');
+    tipText.className = 'integration-tip-message';
+    const tipFacts = document.createElement('div');
+    tipFacts.className = 'integration-tip-facts';
+    tipContent.append(tipTitle, tipText, tipFacts);
+    integrationTip.append(tipIcon, tipContent);
+    const updateIntegrationTip = (message: string, state = 'pending', count?: number): void => {
+        tipTitle.textContent =
+            state === 'connected'
+                ? 'Интеграция активна'
+                : state === 'error'
+                ? 'Нужна проверка подключения'
+                : 'Подключаемся к Home Assistant';
         tipText.textContent = message;
         integrationTip.dataset.state = state;
+        tipFacts.replaceChildren();
+        if (state === 'connected') {
+            for (const [label, value] of [['Получено устройств', `${count ?? 0} шт.`]]) {
+                const fact = document.createElement('div');
+                const caption = document.createElement('span');
+                caption.textContent = label;
+                const detail = document.createElement('strong');
+                detail.textContent = value;
+                fact.append(caption, detail);
+                tipFacts.appendChild(fact);
+            }
+        }
+        tipFacts.hidden = state !== 'connected';
     };
     if (homeAssistant) {
         dialog.querySelector('.description')!.after(integrationTip);
@@ -104,11 +134,26 @@ export function openAccessDialog(homeAssistant = false): void {
     };
     const update = (): void => {
         get('count').textContent = `Устройств: ${selected.size}`;
-        get('device-summary-text').textContent = selected.size
-            ? `Выбрано устройств: ${selected.size}`
-            : homeAssistant
-            ? 'Выбрать устройство'
-            : 'Выбрать устройства';
+        const deviceText = get('device-summary-text');
+        if (homeAssistant && selected.size) {
+            const id = Array.from(selected)[0];
+            const device = available.find((item) => item.udid === id);
+            const identity = document.createElement('span');
+            identity.className = 'selected-user-identity';
+            const name = document.createElement('strong');
+            name.textContent = device?.name || id;
+            const detail = document.createElement('small');
+            detail.textContent =
+                device?.entityIds?.join(', ') || (device ? 'Entity ID недоступен' : 'Сейчас недоступно');
+            identity.append(name, detail);
+            deviceText.replaceChildren(identity);
+        } else {
+            deviceText.textContent = selected.size
+                ? `Выбрано устройств: ${selected.size}`
+                : homeAssistant
+                ? 'Выбрать устройство'
+                : 'Выбрать устройства';
+        }
         const invalidMapping =
             homeAssistant &&
             (selected.size > 1 ||
@@ -125,7 +170,12 @@ export function openAccessDialog(homeAssistant = false): void {
         });
         const query = search.value.trim().toLocaleLowerCase('ru');
         for (const device of known.values()) {
-            if (!`${device.name} ${device.udid}`.toLocaleLowerCase('ru').includes(query)) continue;
+            if (
+                !`${device.name} ${device.udid} ${device.entityIds?.join(' ') || ''}`
+                    .toLocaleLowerCase('ru')
+                    .includes(query)
+            )
+                continue;
             const row = document.createElement('label');
             row.className = 'device-option';
             const checkbox = document.createElement('input');
@@ -150,7 +200,7 @@ export function openAccessDialog(homeAssistant = false): void {
             name.textContent = device.name || device.udid;
             const detail = document.createElement('small');
             detail.textContent = [
-                device.udid,
+                homeAssistant ? device.entityIds?.join(', ') || 'Entity ID недоступен' : device.udid,
                 owner ? `Связано с пользователем: ${knownUsers.get(owner) || owner}` : '',
                 device.type === 'android' ? 'Android' : device.type === 'ios' ? 'iOS' : '',
                 device.state === 'unavailable'
@@ -281,8 +331,9 @@ export function openAccessDialog(homeAssistant = false): void {
             available = devices.devices;
             if (homeAssistant)
                 updateIntegrationTip(
-                    `Home Assistant подключён. Устройств с notify: ${available.length}. Связь пользователя с устройством — 1:1.`,
+                    'Соединение с Home Assistant установлено. Можно настроить связи пользователей с устройствами.',
                     'connected',
+                    available.length,
                 );
             const known = new Map<string, string>(Object.keys(grants).map((id) => [id, id]));
             Object.entries(permissions.users as Record<string, string>).forEach(([id, name]) => known.set(id, name));

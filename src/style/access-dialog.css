@@ -479,22 +479,74 @@
 .access-dialog .integration-tip {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    margin-top: 16px;
-    padding: 12px 14px;
-    border: 1px solid hsl(207, 65%, 86%);
-    border-radius: 10px;
-    background: var(--tint);
+    gap: 14px;
+    margin-top: 18px;
+    padding: 18px;
+    border: 1px solid hsl(207, 65%, 88%);
+    border-radius: 14px;
+    background: linear-gradient(135deg, hsl(207, 85%, 97%), hsl(210, 60%, 99%));
     color: var(--text);
     font-size: 12px;
     line-height: 1.6;
 }
-.access-dialog .integration-tip strong {
+.access-dialog .integration-tip-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: hsl(207, 80%, 92%);
     color: var(--accent);
+}
+.access-dialog .integration-tip-icon svg {
+    width: 21px;
+    height: 21px;
+}
+.access-dialog .integration-tip-content {
+    flex: 1;
+    min-width: 0;
+}
+.access-dialog .integration-tip-title {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+}
+.access-dialog .integration-tip-message {
+    margin: 4px 0 0;
+    color: var(--muted);
+}
+.access-dialog .integration-tip-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid hsl(207, 45%, 88%);
+}
+.access-dialog .integration-tip-facts[hidden] {
+    display: none;
+}
+.access-dialog .integration-tip-facts > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.access-dialog .integration-tip-facts span {
+    color: var(--muted);
     font-size: 11px;
-    letter-spacing: 0.06em;
+}
+.access-dialog .integration-tip-facts strong {
+    font-size: 16px;
+    font-weight: 600;
+}
+.access-dialog .integration-tip[data-state='connected'] .integration-tip-title {
+    color: hsl(157, 50%, 30%);
 }
 .access-dialog .integration-tip[data-state='error'] {
     border-color: hsl(12, 65%, 82%);
     background: hsl(12, 85%, 97%);
+}
+.access-dialog .integration-tip[data-state='error'] .integration-tip-icon {
+    background: hsl(12, 75%, 92%);
+    color: hsl(12, 65%, 40%);
 }
