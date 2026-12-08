@@ -12,6 +12,7 @@ export type PushUpdateParams = {
     progress: number;
     error: boolean;
     finished: boolean;
+    liveActivityActive?: boolean;
 };
 
 export interface DragAndPushListener {
@@ -19,6 +20,7 @@ export interface DragAndPushListener {
     onDragLeave: () => boolean;
     onDrop: () => boolean;
     onFilePushUpdate: (data: PushUpdateParams) => void;
+    onFilePushActivityChange?: (pushId: number, fileName: string, active: boolean) => void;
     onError: (error: Error | string) => void;
 }
 
@@ -33,7 +35,10 @@ export default class FilePushHandler implements DragEventListener {
     public static readonly REQUEST_NEW_PUSH_ID = 0; // ignored on server, when state is `NEW_PUSH_ID`
     private static readonly MAX_APPEND_CHUNK_BYTES = 60 * 1024;
 
-    private activities = new Map<number, UploadActivityReporter>();
+    private activities = new Map<
+        number,
+        { reporter: UploadActivityReporter; active: boolean; latest?: PushUpdateParams }
+    >();
     private responseWaiter: Map<number, Resolve | Resolve[]> = new Map();
     private listeners: Set<DragAndPushListener> = new Set();
     private pushIdFileNameMap: Map<number, string> = new Map();
@@ -57,7 +62,11 @@ export default class FilePushHandler implements DragEventListener {
     }
 
     private sendUpdate(params: PushUpdateParams): void {
-        this.activities.get(params.pushId)?.update(params.progress, params.finished, params.error);
+        const activity = this.activities.get(params.pushId);
+        if (activity) {
+            params = { ...params, liveActivityActive: activity.active };
+            activity.reporter.update(params.progress, params.finished, params.error);
+        }
         if (params.finished || params.error) this.activities.delete(params.pushId);
         if (params.error || params.finished) {
             this.pushIdFileNameMap.delete(params.pushId);
@@ -102,7 +111,12 @@ export default class FilePushHandler implements DragEventListener {
 
         if (this.options.udid) {
             try {
-                this.activities.set(pushId, new UploadActivityReporter(this.options.udid, fileName));
+                const state: { active: boolean } = { active: false };
+                const reporter = new UploadActivityReporter(this.options.udid, fileName, (active) => {
+                    state.active = active;
+                    this.listeners.forEach((listener) => listener.onFilePushActivityChange?.(pushId, fileName, active));
+                });
+                this.activities.set(pushId, Object.assign(state, { reporter }));
             } catch {
                 /* Browser notifications remain available if push updates cannot start. */
             }
@@ -285,7 +299,7 @@ export default class FilePushHandler implements DragEventListener {
     }
 
     public release(): void {
-        this.activities.forEach((activity) => activity.update(0, true, true));
+        this.activities.forEach((activity) => activity.reporter.update(0, true, true));
         this.activities.clear();
         this.filePushStream.off('response', this.onStreamResponse);
         this.filePushStream.off('error', this.onStreamError);

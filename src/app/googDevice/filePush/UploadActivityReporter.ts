@@ -8,8 +8,14 @@ export class UploadActivityReporter {
     private finished = false;
     private disabled = false;
     private warned = false;
-    constructor(private udid: string, private fileName: string) {
+    private active = false;
+    constructor(private udid: string, private fileName: string, private onAvailability?: (active: boolean) => void) {
         this.update(0, false, false);
+    }
+    private setActive(active: boolean): void {
+        if (this.active === active) return;
+        this.active = active;
+        this.onAvailability?.(active);
     }
     public update(progress: number, finished: boolean, error: boolean): void {
         if (this.finished || this.disabled) return;
@@ -38,13 +44,17 @@ export class UploadActivityReporter {
                         signal: abort.signal,
                         keepalive: terminal,
                     });
-                    if ([204, 401, 403, 404].includes(response.status)) this.disabled = true;
-                    else if (!response.ok) throw Error('Live Activity update failed');
+                    if ([204, 401, 403, 404].includes(response.status)) {
+                        this.disabled = true;
+                        this.setActive(false);
+                    } else if (!response.ok) throw Error('Live Activity update failed');
+                    else this.setActive(true);
                 } finally {
                     window.clearTimeout(timeout);
                 }
             })
             .catch(() => {
+                this.setActive(false);
                 if (!this.warned) {
                     this.warned = true;
                     console.warn('[Home Assistant] Live Activity unavailable; the file upload continues.');

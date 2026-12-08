@@ -10,7 +10,7 @@
     max-height: calc(100dvh - 92px);
     overflow-y: auto;
     pointer-events: none;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    font-family: 'Segoe UI', system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.4;
 }
@@ -142,4 +142,8 @@
         top: 68px;
         right: 16px;
     }
+}
+
+.upload-notification progress[hidden] {
+    display: none;
 }

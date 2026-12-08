@@ -97,6 +97,14 @@ export default class DragAndPushLogger implements DragAndPushListener {
         notice.close.hidden = false;
     }
 
+    public onFilePushActivityChange(pushId: number, fileName: string, active: boolean): void {
+        const notice =
+            this.notices.get(`${pushId}/${fileName}`) ||
+            this.notices.get(`${FilePushHandler.REQUEST_NEW_PUSH_ID}/${fileName}`);
+        if (!notice) return;
+        notice.progress.hidden = active || notice.element.classList.contains('error');
+    }
+
     public onFilePushUpdate(data: PushUpdateParams): void {
         const { pushId, fileName, message, progress, error, finished } = data;
         const key = `${pushId}/${fileName}`;
@@ -116,8 +124,14 @@ export default class DragAndPushLogger implements DragAndPushListener {
         notice.title.textContent = error ? 'Upload failed' : finished ? 'File uploaded' : 'Uploading file';
         const percent = Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0;
         notice.progress.value = percent;
-        notice.progress.hidden = error;
-        notice.message.textContent = error ? message : finished ? 'Saved to your device' : `${Math.floor(percent)}%`;
+        notice.progress.hidden = error || data.liveActivityActive === true;
+        notice.message.textContent = error
+            ? message
+            : finished
+            ? 'Saved to your device'
+            : data.liveActivityActive
+            ? 'Прогресс — в Live Activity'
+            : `${Math.floor(percent)}%`;
         notice.message.setAttribute('role', error ? 'alert' : 'presentation');
         notice.close.hidden = !finished && !error;
         if (finished && !error) {

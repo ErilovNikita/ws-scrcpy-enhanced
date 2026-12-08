@@ -284,7 +284,9 @@ opening the user menu retries the connection check.
 The integration uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/).
 
 File uploads from device sessions and the file manager also report progress to the
-signed-in user's linked Home Assistant device. Browser progress remains available.
+signed-in user's linked Home Assistant device. Browser progress is hidden after
+Home Assistant accepts the Live Activity request and returns if reporting fails.
+Home Assistant acceptance does not confirm that iOS displayed the activity.
 The backend resolves the recipient from the saved mapping and checks access to the
 scrcpy device; the client cannot select another user's notification recipient.
 Unlinked users and disabled integrations skip push notifications.
