@@ -661,7 +661,6 @@ export class StreamClientScrcpy
                 this.scheduleViewportFit();
             });
             this.resizeObserver.observe(document.documentElement);
-            this.resizeObserver.observe(this.controlButtons);
             this.resizeObserver.observe(video);
         }
         this.scheduleViewportFit();
@@ -830,7 +829,7 @@ export class StreamClientScrcpy
         const viewportHeight =
             document.documentElement.clientHeight || document.body.clientHeight || window.innerHeight;
         const width = (viewportWidth * dpr) & ~15;
-        const height = ((viewportHeight - this.controlButtons.offsetHeight) * dpr) & ~15;
+        const height = (viewportHeight * dpr) & ~15;
         return new Size(width, height);
     }
 

@@ -73,7 +73,6 @@ body {
     overflow: hidden;
 }
 
-
 body.shell {
     background-color: var(--shell-bg-color);
 }
@@ -139,7 +138,6 @@ body.stream {
     background-color: #000000;
 }
 
-
 .control-buttons-list {
     box-sizing: border-box;
     position: relative;
@@ -148,16 +146,16 @@ body.stream {
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    gap: .25rem;
+    gap: 0.25rem;
     width: 100%;
     min-height: 3.5rem;
-    padding: .5rem;
+    padding: 0.5rem;
     border-bottom: 1px solid var(--button-border-color);
     background-color: var(--control-buttons-bg-color);
 }
 
 .control-button {
-    margin: .357rem .786rem;
+    margin: 0.357rem 0.786rem;
     padding: 0;
     width: 2.143rem;
     height: 2.143rem;
@@ -170,7 +168,7 @@ body.stream {
     opacity: 1;
 }
 
-.control-wrapper > input[type=checkbox] {
+.control-wrapper > input[type='checkbox'] {
     display: none;
 }
 
@@ -182,22 +180,94 @@ body.stream {
     fill: var(--svg-button-fill);
 }
 
-.control-wrapper > input[type=checkbox].two-images:checked + label > svg.image-on {
+.control-wrapper > input[type='checkbox'].two-images:checked + label > svg.image-on {
     display: none;
 }
 
-.control-wrapper > input[type=checkbox].two-images:not(:checked) + label > svg.image-on {
+.control-wrapper > input[type='checkbox'].two-images:not(:checked) + label > svg.image-on {
     display: none;
 }
 
-.control-wrapper > input[type=checkbox].two-images:checked + label > svg.image-off {
+.control-wrapper > input[type='checkbox'].two-images:checked + label > svg.image-off {
     display: none;
 }
 
-.control-wrapper > input[type=checkbox].two-images:not(:checked) + label > svg.image-off {
+.control-wrapper > input[type='checkbox'].two-images:not(:checked) + label > svg.image-off {
     display: none;
 }
 
-.control-wrapper > input[type=checkbox]:checked + label > svg {
+.control-wrapper > input[type='checkbox']:checked + label > svg {
     fill: var(--svg-checkbox-bg-color);
+}
+
+/* Android stream controls float above the video and never reserve layout space. */
+.device-view > .stream-toolbar {
+    position: absolute;
+    z-index: 20;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: max-content;
+    max-width: calc(100% - 24px);
+    height: 52px;
+    min-height: 52px;
+    padding: 5px;
+    gap: 3px;
+    flex-wrap: nowrap;
+    border: 1px solid rgb(255 255 255 / 45%);
+    border-radius: 999px;
+    background: rgb(250 252 255 / 76%);
+    box-shadow: 0 6px 24px rgb(10 20 35 / 16%), 0 1px 4px rgb(10 20 35 / 8%);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    isolation: isolate;
+}
+.stream-toolbar.control-wrapper > .control-button {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: clamp(30px, 8.5vw, 40px);
+    height: 40px;
+    margin: 0;
+    padding: 9px;
+    border: 0;
+    border-radius: 50%;
+    opacity: 1;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms, color 150ms;
+}
+.stream-toolbar .control-button > svg {
+    width: 22px;
+    height: 22px;
+    fill: hsl(215, 22%, 30%);
+}
+.stream-toolbar.control-wrapper > .control-button:hover {
+    background: rgb(255 255 255 / 65%);
+}
+.stream-toolbar.control-wrapper > .control-button:focus-visible {
+    outline: 2px solid hsl(207, 87%, 48%);
+    outline-offset: -2px;
+}
+.stream-toolbar.control-wrapper > input:checked + label:not(.stream-toolbar-toggle) {
+    background: hsl(207, 85%, 92%, 0.85);
+}
+.stream-toolbar.is-collapsed > .control-button:not(.stream-toolbar-toggle) {
+    display: none;
+}
+.device-view > .stream-toolbar.is-collapsed {
+    width: 52px;
+    border-radius: 50%;
+}
+.stream-toolbar.is-collapsed > .stream-toolbar-toggle {
+    width: 40px;
+}
+
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+    .device-view > .stream-toolbar:not(.is-collapsed) {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+    }
 }
