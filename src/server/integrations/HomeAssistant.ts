@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import { UploadActivities, ActivityPayload } from './UploadActivities';
 import express, { Express } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -120,7 +121,75 @@ export class HomeAssistant {
         }
     }
 
+    private async notifyUpload(deviceId: string, payload: ActivityPayload): Promise<void> {
+        if (!this.config.enabled || !this.config.url || !this.config.token) throw Error('Integration disabled');
+        const url = new URL(this.config.url);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+            throw Error('Invalid Home Assistant URL');
+        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+        url.pathname = `${url.pathname.replace(/\/$/, '')}/api/websocket`;
+        await new Promise<void>((resolve, reject) => {
+            const ws = new WebSocket(url.toString(), {
+                handshakeTimeout: 10000,
+                rejectUnauthorized: true,
+                maxPayload: 1024 * 1024,
+            });
+            let settled = false;
+            const finish = (ok = false): void => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                ws.terminate();
+                if (ok) resolve();
+                else reject(Error('Home Assistant notification failed'));
+            };
+            const timer = setTimeout(() => finish(), 15000);
+            ws.on('error', () => finish());
+            ws.on('close', () => finish());
+            ws.on('message', (raw) => {
+                try {
+                    const message = JSON.parse(raw.toString());
+                    if (message.type === 'auth_required')
+                        ws.send(JSON.stringify({ type: 'auth', access_token: this.config.token }));
+                    else if (message.type === 'auth_invalid') finish();
+                    else if (message.type === 'auth_ok')
+                        ws.send(
+                            JSON.stringify({
+                                id: 1,
+                                type: 'execute_script',
+                                variables: { upload_message: payload.message },
+                                sequence: [
+                                    {
+                                        device_id: deviceId,
+                                        domain: 'mobile_app',
+                                        type: 'notify',
+                                        ...(payload.title ? { title: payload.title } : {}),
+                                        message: '{{ upload_message }}',
+                                        data: payload.data,
+                                    },
+                                ],
+                            }),
+                        );
+                    else if (message.type === 'result' && message.id === 1) finish(message.success === true);
+                } catch {
+                    finish();
+                }
+            });
+        });
+    }
+
     public install(app: Express): void {
+        new UploadActivities(
+            this.auth,
+            (sub) => {
+                if (!this.config.enabled) return undefined;
+                const mappings = this.read();
+                return Object.prototype.hasOwnProperty.call(mappings, sub) && mappings[sub].length === 1
+                    ? mappings[sub][0]
+                    : undefined;
+            },
+            (deviceId, payload) => this.notifyUpload(deviceId, payload),
+        ).install(app);
         app.use('/api/home-assistant', (req, res, next) => {
             res.setHeader('Cache-Control', 'no-store');
             if (!this.auth.isRequestAdmin(req)) {

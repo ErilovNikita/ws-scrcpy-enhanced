@@ -168,7 +168,9 @@ export class FileListingClient extends ManagerClient<ParamsFileListing, never> i
             });
 
             if (this.ws instanceof Multiplexer) {
-                this.filePushHandler = new FilePushHandler(this.parent, new AdbkitFilePushStream(this.ws, this));
+                this.filePushHandler = new FilePushHandler(this.parent, new AdbkitFilePushStream(this.ws, this), {
+                    udid: this.serial,
+                });
                 this.filePushHandler.addEventListener(this);
             }
         }

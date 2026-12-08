@@ -670,6 +670,7 @@ export class StreamClientScrcpy
         const logger = (this.uploadNotifications = new DragAndPushLogger());
         let lastDestinationDir = '/sdcard/Download';
         this.filePushHandler = new FilePushHandler(element, new ScrcpyFilePushStream(this.streamReceiver), {
+            udid,
             resolveDestinationDir: async () => {
                 const directory = await promptUploadDirectory(lastDestinationDir);
                 if (directory === null) {

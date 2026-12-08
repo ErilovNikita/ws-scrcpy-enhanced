@@ -60,6 +60,13 @@ export class Auth extends EventEmitter {
         }, 1000);
         timer.unref();
     }
+    public getRequestUser(req: http.IncomingMessage): { sub: string } | undefined {
+        const session = this.session(req);
+        return this.enabled && session ? { sub: session.sub } : undefined;
+    }
+    public canRequestUse(req: http.IncomingMessage, udid: string): boolean {
+        return this.enabled && this.allowed(this.session(req), udid);
+    }
     public isRequestAdmin(req: http.IncomingMessage): boolean {
         return this.enabled && this.session(req)?.admin === true;
     }

@@ -67,6 +67,7 @@ const modal = load('src/app/ui/Modal.ts', {
 
     const { default: FilePushHandler } = load('src/app/googDevice/filePush/FilePushHandler.ts', {
         '../DragAndDropHandler': {},
+        './UploadActivityReporter': {},
         './FilePushResponseStatus': { FilePushResponseStatus: {} },
     });
     const handler = Object.create(FilePushHandler.prototype);

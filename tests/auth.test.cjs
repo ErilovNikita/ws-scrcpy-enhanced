@@ -34,8 +34,11 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     assert(!auth.attach(socket(), { headers: { ...req.headers, origin: 'https://evil.example' } }));
     assert(auth.attach(ws, req));
     assert(!auth.canUse(ws, 'phone'));
+    assert.strictEqual(auth.getRequestUser(req).sub, 'user-id');
+    assert.strictEqual(auth.canRequestUse(req, 'phone'), false);
     auth.grants['user-id'] = ['phone'];
     assert(auth.canUse(ws, 'phone'));
+    assert.strictEqual(auth.canRequestUse(req, 'phone'), true);
     auth.users['user-id'] = 'Мария';
     auth.profiles['admin-id'] = {name:'Александр',admin:true,picture:'https://example.test/avatar.png'};
     assert.deepStrictEqual(JSON.parse(JSON.stringify(auth.getDeviceUsers(ws, 'phone'))).map(user => user.sub).sort(), ['admin-id','user-id']);
