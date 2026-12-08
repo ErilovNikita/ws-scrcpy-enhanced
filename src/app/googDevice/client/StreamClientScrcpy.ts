@@ -1,3 +1,4 @@
+import { StreamAmbientBackground } from '../../player/StreamAmbientBackground';
 import { promptUploadDirectory } from '../../ui/Modal';
 import { BaseClient } from '../../client/BaseClient';
 import { ParamsStreamScrcpy } from '../../../types/ParamsStreamScrcpy';
@@ -104,6 +105,7 @@ export class StreamClientScrcpy
     private displaySettingsInitialized = false;
     private readonly streamReceiver: StreamReceiverScrcpy;
     private videoContainer?: HTMLElement;
+    private ambientBackground?: StreamAmbientBackground;
     private resizeObserver?: ResizeObserver;
     private viewportFitRaf?: number;
     private applyingViewportFit = false;
@@ -464,6 +466,8 @@ export class StreamClientScrcpy
         this.pendingVideoPacketSize = 0;
 
         if (this.stopping) {
+            this.ambientBackground?.dispose();
+            this.ambientBackground = undefined;
             this.streamReceiver.off('deviceMessage', this.OnDeviceMessage);
             this.streamReceiver.off('video', this.onVideo);
             this.streamReceiver.off('clientsStats', this.onClientsStats);
@@ -611,6 +615,8 @@ export class StreamClientScrcpy
             if (ev && ev instanceof Event && ev.type === 'error') {
                 console.error(TAG, ev);
             }
+            this.ambientBackground?.dispose();
+            this.ambientBackground = undefined;
             this.uiStateBinding?.dispose();
             this.uiStateBinding = undefined;
             this.uiStateRestored = false;
@@ -645,6 +651,8 @@ export class StreamClientScrcpy
         player.pause();
 
         document.body.appendChild(deviceView);
+        this.ambientBackground?.dispose();
+        if (!this.embeddedOverview) this.ambientBackground = new StreamAmbientBackground(video, deviceView, player);
         this.uiStateBinding?.dispose();
         if (!this.embeddedOverview) {
             this.uiStateBinding = Util.bindFormStateToLocalStorage(deviceView, 'ws-scrcpy:ui-state:v1', {

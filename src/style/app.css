@@ -272,3 +272,26 @@ body.stream {
         transform: translateX(-50%);
     }
 }
+
+.stream-ambient {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: var(--stream-bg-color);
+    transition: background-color 1.4s ease;
+}
+.stream-ambient::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 15%, rgb(0 0 0 / 28%) 100%);
+}
+.device-view > .stream-ambient ~ .video {
+    z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    .stream-ambient {
+        transition: none;
+    }
+}
