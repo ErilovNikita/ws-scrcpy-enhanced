@@ -20,8 +20,13 @@ const { Auth } = require('../src/server/auth/Auth');
             if (message.type === 'auth') {
                 ws.send(JSON.stringify({ type: message.access_token === 'secret' ? 'auth_ok' : 'auth_invalid' }));
             } else {
-                assert.equal(message.type, 'config/device_registry/list');
-                ws.send(JSON.stringify({ id: 1, type: 'result', success: true, result: [{id: 'phone', name: 'Default', name_by_user: 'My phone'}] }));
+                assert(['config/device_registry/list', 'config/entity_registry/list'].includes(message.type));
+                const result = message.id === 1
+                    ? [{id: 'phone', name: 'Default', name_by_user: 'My phone'}, {id: 'lamp', name: 'Lamp'}, {id:'other',name:'Other'}]
+                    : [{entity_id:'notify.phone',device_id:'phone'}, {entity_id:'notify.phone_2',device_id:'phone'},
+                        {entity_id:'light.lamp',device_id:'lamp'}, {entity_id:'sensor.notify_other',device_id:'other'},
+                        {entity_id:'notify.unlinked',device_id:null}];
+                ws.send(JSON.stringify({ id: message.id, type: 'result', success: true, result }));
             }
         });
     });
@@ -49,6 +54,10 @@ const { Auth } = require('../src/server/auth/Auth');
         assert.deepEqual(JSON.parse((await request('mappings')).data).grants,{alice:['phone']});
         assert.equal((await request('mappings','PUT',{grants:{alice:[42]}})).status,400);
         assert.deepEqual(JSON.parse(fs.readFileSync(config.mappingsFile)),{alice:['phone']});
+        assert.equal((await request('mappings','PUT',{grants:{alice:['phone','lamp']}})).status,400);
+        assert.equal((await request('mappings','PUT',{grants:{alice:['phone'],bob:['phone']}})).status,400);
+        assert.deepEqual(JSON.parse(fs.readFileSync(config.mappingsFile)),{alice:['phone']});
+        assert.equal((await request('mappings','PUT',{grants:{alice:[],bob:['phone']}})).status,200);
         assert.equal((await request('mappings','PUT',{grants:{alice:[]}})).status,200);
         console.log('Home Assistant integration tests passed');
     } finally {

@@ -6,6 +6,8 @@ import { HomeAssistantConfiguration } from '../../types/Configuration';
 import { Auth } from '../auth/Auth';
 
 type Device = { udid: string; name: string; type: string; state: string };
+type RegistryDevice = { id: string; name_by_user?: string; name?: string };
+type RegistryEntity = { entity_id: string; device_id?: string | null };
 type Mappings = Record<string, string[]>;
 
 export class HomeAssistant {
@@ -25,6 +27,8 @@ export class HomeAssistant {
                 maxPayload: 8 * 1024 * 1024,
             });
             let settled = false;
+            let registryDevices: RegistryDevice[] | undefined;
+            let notifyDeviceIds: Set<string> | undefined;
             const finish = (devices?: Device[]): void => {
                 if (settled) return;
                 settled = true;
@@ -42,21 +46,40 @@ export class HomeAssistant {
                     if (message.type === 'auth_required')
                         ws.send(JSON.stringify({ type: 'auth', access_token: this.config.token }));
                     else if (message.type === 'auth_invalid') finish();
-                    else if (message.type === 'auth_ok')
+                    else if (message.type === 'auth_ok') {
                         ws.send(JSON.stringify({ id: 1, type: 'config/device_registry/list' }));
-                    else if (message.type === 'result' && message.id === 1) {
+                        ws.send(JSON.stringify({ id: 2, type: 'config/entity_registry/list' }));
+                    } else if (message.type === 'result' && [1, 2].includes(message.id)) {
                         if (!message.success || !Array.isArray(message.result)) return finish();
-                        finish(
-                            message.result.map((device: { id: string; name_by_user?: string; name?: string }) => {
-                                if (typeof device.id !== 'string' || !device.id) throw Error('Invalid device');
-                                return {
-                                    udid: device.id,
-                                    name: device.name_by_user || device.name || device.id,
-                                    type: 'home-assistant',
-                                    state: '',
-                                };
-                            }),
-                        );
+                        if (message.id === 1) registryDevices = message.result;
+                        else {
+                            notifyDeviceIds = new Set(
+                                (message.result as RegistryEntity[])
+                                    .filter(
+                                        (entity) =>
+                                            typeof entity.entity_id === 'string' &&
+                                            entity.entity_id.startsWith('notify.') &&
+                                            typeof entity.device_id === 'string',
+                                    )
+                                    .map((entity) => entity.device_id!),
+                            );
+                        }
+                        if (registryDevices && notifyDeviceIds) {
+                            const ids = notifyDeviceIds;
+                            finish(
+                                registryDevices
+                                    .filter((device) => ids.has(device.id))
+                                    .map((device) => {
+                                        if (typeof device.id !== 'string' || !device.id) throw Error('Invalid device');
+                                        return {
+                                            udid: device.id,
+                                            name: device.name_by_user || device.name || device.id,
+                                            type: 'home-assistant',
+                                            state: '',
+                                        };
+                                    }),
+                            );
+                        }
                     }
                 } catch {
                     finish();
@@ -82,6 +105,17 @@ export class HomeAssistant {
             )
         )
             throw Error('Invalid mappings');
+    }
+
+    private validateOneToOne(mappings: Mappings): void {
+        const assigned = new Set<string>();
+        for (const ids of Object.values(mappings)) {
+            if (ids.length > 1) throw Error('Only one device per user');
+            for (const id of ids) {
+                if (assigned.has(id)) throw Error('Device already assigned');
+                assigned.add(id);
+            }
+        }
     }
 
     public install(app: Express): void {
@@ -127,6 +161,7 @@ export class HomeAssistant {
         app.put('/api/home-assistant/mappings', express.json({ limit: '128kb' }), (req, res) => {
             try {
                 this.validate(req.body.grants);
+                this.validateOneToOne(req.body.grants);
                 const file = path.resolve(this.config.mappingsFile || './data/home-assistant-mappings.json');
                 fs.mkdirSync(path.dirname(file), { recursive: true });
                 fs.writeFileSync(`${file}.tmp`, JSON.stringify(req.body.grants, null, 2), { mode: 0o600 });

@@ -105,7 +105,7 @@ export function mountUserMenu(container: HTMLElement, addDevice?: () => void): v
         const homeAssistant = document.createElement('button');
         homeAssistant.type = 'button';
         homeAssistant.className = 'user-menu-item';
-        homeAssistant.textContent = '⌂ Home Assistant';
+        homeAssistant.innerHTML = '<span aria-hidden="true">⌂</span><span>Home Assistant</span>';
         homeAssistant.onclick = () => {
             menu.open = false;
             openAccessDialog(true);

@@ -44,12 +44,26 @@ export function openAccessDialog(homeAssistant = false): void {
     dialog.className = 'access-dialog';
     dialog.setAttribute('aria-labelledby', 'access-title');
     dialog.innerHTML = ACCESS_FORM;
+    const integrationTip = document.createElement('aside');
+    integrationTip.className = 'integration-tip';
+    integrationTip.setAttribute('role', 'status');
+    integrationTip.setAttribute('aria-live', 'polite');
+    const tipLabel = document.createElement('strong');
+    tipLabel.textContent = 'TIP';
+    const tipText = document.createElement('span');
+    integrationTip.append(tipLabel, tipText);
+    const updateIntegrationTip = (message: string, state = 'pending'): void => {
+        tipText.textContent = message;
+        integrationTip.dataset.state = state;
+    };
     if (homeAssistant) {
+        dialog.querySelector('.description')!.after(integrationTip);
         dialog.querySelector('h2')!.textContent = 'Home Assistant';
         dialog.querySelector('.description')!.textContent =
             'Сопоставьте пользователей приложения с устройствами Home Assistant.';
         dialog.querySelector('.device-heading label')!.textContent = 'Устройства Home Assistant';
-        dialog.querySelector('#access-devices-help')!.textContent = 'Выберите устройства, связанные с пользователем.';
+        dialog.querySelector('#access-devices-help')!.textContent =
+            'Выберите одно устройство. Каждое устройство можно связать только с одним пользователем.';
         dialog.querySelector('.note span')!.textContent =
             'Соответствия сохраняются в приложении и не изменяют права доступа в Home Assistant.';
     }
@@ -92,8 +106,16 @@ export function openAccessDialog(homeAssistant = false): void {
         get('count').textContent = `Устройств: ${selected.size}`;
         get('device-summary-text').textContent = selected.size
             ? `Выбрано устройств: ${selected.size}`
+            : homeAssistant
+            ? 'Выбрать устройство'
             : 'Выбрать устройства';
-        save.disabled = loading || saving || !selectedUser;
+        const invalidMapping =
+            homeAssistant &&
+            (selected.size > 1 ||
+                Array.from(selected).some((deviceId) =>
+                    Object.entries(grants).some(([userId, ids]) => userId !== selectedUser && ids.includes(deviceId)),
+                ));
+        save.disabled = loading || saving || !selectedUser || invalidMapping;
     };
     const render = (): void => {
         options.replaceChildren();
@@ -107,14 +129,21 @@ export function openAccessDialog(homeAssistant = false): void {
             const row = document.createElement('label');
             row.className = 'device-option';
             const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
+            checkbox.type = homeAssistant ? 'radio' : 'checkbox';
+            if (homeAssistant) checkbox.name = 'ha-device';
+            const owner = homeAssistant
+                ? Object.entries(grants).find(([id, ids]) => id !== selectedUser && ids.includes(device.udid))?.[0]
+                : undefined;
+            checkbox.disabled = !!owner;
             checkbox.checked = selected.has(device.udid);
             checkbox.onchange = () => {
+                if (homeAssistant) selected.clear();
                 if (checkbox.checked) selected.add(device.udid);
                 else selected.delete(device.udid);
                 dirty = true;
                 showStatus('');
                 update();
+                if (homeAssistant) render();
             };
             const text = document.createElement('span');
             const name = document.createElement('strong');
@@ -122,6 +151,7 @@ export function openAccessDialog(homeAssistant = false): void {
             const detail = document.createElement('small');
             detail.textContent = [
                 device.udid,
+                owner ? `Связано с пользователем: ${knownUsers.get(owner) || owner}` : '',
                 device.type === 'android' ? 'Android' : device.type === 'ios' ? 'iOS' : '',
                 device.state === 'unavailable'
                     ? 'Сейчас недоступно'
@@ -136,6 +166,21 @@ export function openAccessDialog(homeAssistant = false): void {
             text.append(name, detail);
             row.append(checkbox, text);
             options.appendChild(row);
+        }
+        if (homeAssistant) {
+            const clear = document.createElement('button');
+            clear.type = 'button';
+            clear.className = 'retry';
+            clear.textContent = 'Убрать связь с устройством';
+            clear.disabled = !selected.size;
+            clear.onclick = () => {
+                selected.clear();
+                dirty = true;
+                showStatus('');
+                render();
+                update();
+            };
+            options.appendChild(clear);
         }
         if (!options.childElementCount) {
             const empty = document.createElement('p');
@@ -218,6 +263,7 @@ export function openAccessDialog(homeAssistant = false): void {
         retry.hidden = true;
         update();
         showStatus('Загружаем настройки…');
+        if (homeAssistant) updateIntegrationTip('Проверяем подключение к Home Assistant…');
         try {
             const responses = await Promise.all(
                 [mappingsUrl, homeAssistant ? '/api/home-assistant/devices' : '/auth/devices'].map((url) =>
@@ -233,6 +279,11 @@ export function openAccessDialog(homeAssistant = false): void {
             grants = permissions.grants;
             profiles = permissions.profiles || {};
             available = devices.devices;
+            if (homeAssistant)
+                updateIntegrationTip(
+                    `Home Assistant подключён. Устройств с notify: ${available.length}. Связь пользователя с устройством — 1:1.`,
+                    'connected',
+                );
             const known = new Map<string, string>(Object.keys(grants).map((id) => [id, id]));
             Object.entries(permissions.users as Record<string, string>).forEach(([id, name]) => known.set(id, name));
             Object.entries(profiles).forEach(([id, profile]) => known.set(id, profile.name));
@@ -241,6 +292,8 @@ export function openAccessDialog(homeAssistant = false): void {
             showUser();
         } catch (error) {
             if (abort.signal.aborted) return;
+            if (homeAssistant)
+                updateIntegrationTip('Не удалось проверить интеграцию. Повторите загрузку настроек.', 'error');
             showStatus(error instanceof Error ? error.message : 'Не удалось загрузить настройки.', 'error');
             retry.hidden = false;
         } finally {
@@ -320,7 +373,12 @@ export function openAccessDialog(homeAssistant = false): void {
             });
             if (response.status === 401 || response.status === 403 || response.redirected)
                 throw Error('Сессия завершена или недостаточно прав. Войдите снова.');
-            if (!response.ok) throw Error('Не удалось сохранить доступ. Попробуйте ещё раз.');
+            if (!response.ok)
+                throw Error(
+                    homeAssistant
+                        ? 'Не удалось сохранить: допустимо одно устройство на пользователя, без повторных привязок.'
+                        : 'Не удалось сохранить доступ. Попробуйте ещё раз.',
+                );
             grants = next;
             dirty = false;
             render();

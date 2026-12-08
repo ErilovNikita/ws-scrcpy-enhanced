@@ -273,8 +273,8 @@ homeAssistant:
 
 Restart the server after changing the configuration. Keycloak authentication must be enabled.
 After a successful connection, administrators see **Home Assistant** in the user menu.
-The dialog associates application users with devices from the Home Assistant device registry;
-users appear after their first login. Search for users/devices, select devices and save.
+The dialog associates application users with devices from the Home Assistant device registry that have `notify.*` entities;
+users appear after their first login. Search for users/devices, select one device and save. Each device can be associated with only one user.
 Empty selection removes the user's associations. Existing associations to missing devices
 remain visible and can be removed. Associations are stored locally and do not change
 Home Assistant permissions or scrcpy device access. The token is used only on the server.
