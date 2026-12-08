@@ -159,6 +159,7 @@ export class GoogToolBox extends ToolBox {
         });
         toggleSidebar.addEventListener('change', (_, el) => {
             const collapsed = el.getElement().checked;
+            toggleLabel.replaceChildren(SvgImage.create(collapsed ? SvgImage.Icon.SETTINGS : SvgImage.Icon.MENU));
             client.getControlButtonsElement()?.classList.toggle('is-collapsed', collapsed);
             toggleLabel.setAttribute('aria-expanded', String(!collapsed));
             toggleLabel.setAttribute(

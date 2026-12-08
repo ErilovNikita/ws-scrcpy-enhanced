@@ -204,7 +204,8 @@ body.stream {
 .device-view > .stream-toolbar {
     position: absolute;
     z-index: 20;
-    top: max(12px, env(safe-area-inset-top));
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
     right: max(12px, env(safe-area-inset-right));
     width: max-content;
     max-width: calc(100% - 24px);
