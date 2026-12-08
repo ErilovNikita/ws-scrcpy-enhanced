@@ -2203,3 +2203,19 @@ body.list #devices.device-home .device-server-card .device-setting-label > svg p
 body.list #devices.device-home .device-list .device-server-card > button.action-button > svg {
     display: none;
 }
+
+body.list #devices.device-home .device-app-version {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--device-button-tonal);
+    color: var(--device-button-on-tonal);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    letter-spacing: 0.02em;
+    vertical-align: middle;
+    white-space: nowrap;
+}

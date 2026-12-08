@@ -372,6 +372,11 @@ export abstract class BaseDeviceTracker<DD extends BaseDeviceDescriptor, TE exte
             heading.className = 'device-list-heading';
             const title = document.createElement('h1');
             title.innerText = 'Ваши устройства';
+            const version = document.createElement('span');
+            version.className = 'device-app-version';
+            version.textContent = `v${__APP_VERSION__}`;
+            version.setAttribute('aria-label', `Версия приложения ${__APP_VERSION__}`);
+            title.appendChild(version);
             const subtitle = document.createElement('p');
             subtitle.innerText = 'Выберите устройство, чтобы открыть экран и начать работу.';
             heading.append(title, subtitle);
