@@ -199,7 +199,6 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                 localStorage.setItem(localStorageKey, name);
             }
         }
-        const action = ACTION.STREAM_SCRCPY;
         const webrtcAction = ACTION.STREAM_WEBRTC;
         playerTds.forEach((item) => {
             item.innerHTML = '';
@@ -210,7 +209,7 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
             }
             const link = DeviceTracker.buildLink(
                 {
-                    action,
+                    action: webrtcAction,
                     udid,
                     player: decodeURIComponent(playerCodeName),
                     ws: url,
@@ -218,19 +217,11 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                 decodeURIComponent(playerFullName),
                 this.params,
             );
+            link.classList.remove('link-stream-webrtc');
+            link.classList.add('device-player-launch');
+            link.title = `Open ${decodeURIComponent(playerFullName)} via WebRTC`;
             item.appendChild(link);
             item.classList.add('device-player-card');
-            const webrtcLink = DeviceTracker.buildLink(
-                {
-                    action: webrtcAction,
-                    udid,
-                    player: decodeURIComponent(playerCodeName),
-                    ws: url,
-                },
-                'WebRTC',
-                this.params,
-            );
-            item.appendChild(webrtcLink);
         });
     }
 
@@ -359,6 +350,7 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
             td.classList.add(DeviceTracker.titleToClassName(title), blockClass);
             services.appendChild(td);
             if (fieldName === 'pid') {
+                td.classList.add('device-server-card');
                 hasPid = value !== '-1';
                 const actionButton = document.createElement('button');
                 actionButton.className = 'action-button kill-server-button';
@@ -390,6 +382,7 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                 }
                 const span = document.createElement('span');
                 span.innerText = value;
+                actionButton.prepend(label);
                 actionButton.appendChild(span);
                 td.appendChild(actionButton);
             } else if (fieldName === 'interfaces') {
@@ -398,6 +391,8 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                 const localStorageKey = DeviceTracker.getLocalStorageKey(fullName);
                 const lastSelected = localStorage && localStorage.getItem(localStorageKey);
                 const selectElement = document.createElement('select');
+                selectElement.setAttribute('aria-label', 'Connection method');
+                td.classList.add('device-connection-card');
                 selectElement.setAttribute(Attribute.UDID, device.udid);
                 selectElement.setAttribute(Attribute.FULL_NAME, fullName);
                 selectElement.setAttribute(

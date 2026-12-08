@@ -2063,3 +2063,143 @@ body.list #devices.device-home .device-settings-dialog :is(a, button, select):fo
         transition: none;
     }
 }
+
+/* Compact service tiles and an expressive connection picker. */
+body.list #devices.device-home .device-list .device-settings-content .services {
+    grid-auto-rows: auto;
+    gap: 8px;
+}
+body.list #devices.device-home .device-list .device-settings-content .services > :is(.device-player-card, .device-server-card) {
+    min-height: 64px;
+    padding: 8px 12px;
+    gap: 6px;
+    border-radius: 20px;
+    flex-wrap: nowrap;
+}
+body.list #devices.device-home .device-list .device-settings-content .services > .device-connection-card {
+    grid-column: 1 / -1;
+    padding: 16px;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-server-card > .action-button {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    gap: 6px;
+    background: transparent;
+    color: #243c57;
+    border: 0;
+}
+body.list #devices.device-home .device-server-card .device-setting-label {
+    flex: 1;
+    width: auto;
+    gap: 10px;
+    color: inherit;
+    font-size: 13px;
+}
+body.list #devices.device-home .device-server-card .device-setting-label > svg {
+    box-sizing: content-box;
+    width: 20px;
+    height: 20px;
+    padding: 8px;
+    border-radius: 12px;
+    background: #dce7f7;
+}
+body.list #devices.device-home .device-list .device-server-card > button > svg {
+    width: 16px;
+    height: 16px;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a:first-child {
+    flex: 1;
+    gap: 10px;
+    padding: 0;
+    font-size: 13px;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a:first-child::after {
+    content: none;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a.link-stream-webrtc {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px;
+    font-size: 11px;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-connection-card > select {
+    min-height: 52px;
+    padding: 12px 16px;
+    border: 1px solid #d6e1ef;
+    border-radius: 18px;
+    background-color: #edf3fc;
+    color: #243c57;
+    font-weight: 600;
+    cursor: pointer;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-connection-card > select:hover {
+    background-color: #dce7f7;
+}
+@supports (appearance: base-select) {
+    body.list #devices.device-home .device-connection-card > select,
+    body.list #devices.device-home .device-connection-card > select::picker(select) {
+        appearance: base-select;
+    }
+    body.list #devices.device-home .device-connection-card > select::picker(select) {
+        margin-top: 8px;
+        padding: 6px;
+        border: 1px solid #e0e8f4;
+        border-radius: 22px;
+        background: #edf3fc;
+        box-shadow: 0 12px 32px rgb(30 54 87 / 16%);
+    }
+    body.list #devices.device-home .device-connection-card option {
+        min-height: 48px;
+        padding: 10px 14px;
+        gap: 12px;
+        border-radius: 16px;
+        color: #243c57;
+        font: inherit;
+    }
+    body.list #devices.device-home .device-connection-card option:hover,
+    body.list #devices.device-home .device-connection-card option:checked {
+        background: #dce7f7;
+    }
+    body.list #devices.device-home .device-connection-card select::picker-icon {
+        color: #35597f;
+    }
+}
+@media (max-width: 420px) {
+    body.list #devices.device-home .device-list .device-settings-content .services {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* One full-size action per service tile; retain the original service icons. */
+body.list #devices.device-home .device-list .device-settings-content .services > :is(.device-player-card, .device-server-card) {
+    padding: 0;
+    overflow: visible;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a.device-player-launch,
+body.list #devices.device-home .device-list .device-settings-content .device-server-card > button.action-button {
+    min-height: 64px;
+    width: 100%;
+    padding: 12px;
+    border-radius: 20px;
+    background: transparent;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a.device-player-launch:hover,
+body.list #devices.device-home .device-list .device-settings-content .device-server-card > button.action-button:hover {
+    background: #dce7f7;
+}
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a.device-player-launch > svg,
+body.list #devices.device-home .device-list .device-settings-content .device-player-card > a.device-player-launch > svg path {
+    display: block;
+    fill: currentColor;
+}
+body.list #devices.device-home .device-server-card .device-setting-label > svg {
+    fill: none;
+    stroke: currentColor;
+}
+body.list #devices.device-home .device-server-card .device-setting-label > svg path {
+    fill: none;
+}
+body.list #devices.device-home .device-list .device-server-card > button.action-button > svg {
+    display: none;
+}
