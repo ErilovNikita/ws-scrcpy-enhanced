@@ -168,7 +168,9 @@ export class FileListingClient extends ManagerClient<ParamsFileListing, never> i
             });
 
             if (this.ws instanceof Multiplexer) {
-                this.filePushHandler = new FilePushHandler(this.parent, new AdbkitFilePushStream(this.ws, this));
+                this.filePushHandler = new FilePushHandler(this.parent, new AdbkitFilePushStream(this.ws, this), {
+                    udid: this.serial,
+                });
                 this.filePushHandler.addEventListener(this);
             }
         }
@@ -208,6 +210,11 @@ export class FileListingClient extends ManagerClient<ParamsFileListing, never> i
         return this.addRow(true, fileName, 'file');
     }
 
+    public onFilePushActivityChange(_pushId: number, fileName: string, active: boolean): void {
+        const upload = this.uploads.get(fileName);
+        if (upload) upload.progressEl.hidden = active;
+    }
+
     public onFilePushUpdate(data: PushUpdateParams): void {
         const { fileName, progress, error, message, finished } = data;
         let upload = this.uploads.get(fileName);
@@ -222,13 +229,17 @@ export class FileListingClient extends ManagerClient<ParamsFileListing, never> i
             this.uploads.set(fileName, upload);
         }
         const { row, progressEl, anchor } = upload;
+        progressEl.hidden = !error && data.liveActivityActive === true;
         if (error) {
             this.uploads.delete(fileName);
             progressEl.style.width = `100%`;
             progressEl.classList.add('error');
             if (!anchor.classList.contains('error')) {
                 anchor.classList.add('error');
-                anchor.innerText = `${fileName}. ${message}`;
+                anchor.innerText =
+                    data.liveActivityActive && !finished
+                        ? `${fileName}. Прогресс — в Live Activity`
+                        : `${fileName}. ${message}`;
             }
             if (!upload.timeout) {
                 upload.timeout = window.setTimeout(() => {
@@ -240,7 +251,10 @@ export class FileListingClient extends ManagerClient<ParamsFileListing, never> i
                 }, FileListingClient.REMOVE_ROW_TIMEOUT);
             }
         } else {
-            anchor.innerText = `${fileName}. ${message}`;
+            anchor.innerText =
+                data.liveActivityActive && !finished
+                    ? `${fileName}. Прогресс — в Live Activity`
+                    : `${fileName}. ${message}`;
             progressEl.style.width = `${progress}%`;
         }
         if (finished && !error) {

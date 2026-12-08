@@ -93,6 +93,12 @@ const front: webpack.Configuration = {
     entry: path.join(PROJECT_ROOT, './src/app/index.ts'),
     externals: ['fs'],
     plugins: [
+        new webpack.DefinePlugin({
+            __APP_VERSION__: webpack.DefinePlugin.runtimeValue(
+                () => JSON.stringify(JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')).version),
+                { fileDependencies: [PACKAGE_JSON] },
+            ),
+        }),
         new HtmlWebpackPlugin({
             template: path.join(PROJECT_ROOT, '/src/public/index.html'),
             inject: 'head',

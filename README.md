@@ -258,3 +258,49 @@ This project is a modified version of [NetrisTV's ws-scrcpy](https://github.com/
 ### Optional Keycloak authentication
 
 See [Keycloak setup and device permissions](docs/keycloak.md) for optional login, administrator/user roles and per-user device access.
+
+### Home Assistant
+
+Add a `homeAssistant` block to the server configuration:
+
+```yaml
+homeAssistant:
+  enabled: true
+  url: http://homeassistant.local:8123
+  token: "YOUR_LONG_LIVED_ACCESS_TOKEN"
+  mappingsFile: ./data/home-assistant-mappings.json
+```
+
+Restart the server after changing the configuration. Keycloak authentication must be enabled.
+After a successful connection, administrators see **Home Assistant** in the user menu.
+The dialog associates application users with devices from the Home Assistant device registry that have `notify.*` entities;
+users appear after their first login. Search for users/devices, select one device and save. Each device can be associated with only one user.
+Empty selection removes the user's associations. Existing associations to missing devices
+remain visible and can be removed. Associations are stored locally and do not change
+Home Assistant permissions or scrcpy device access. The token is used only on the server.
+If Home Assistant is unavailable or rejects the token, the menu entry is hidden;
+opening the user menu retries the connection check.
+
+The integration uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/).
+
+File uploads from device sessions and the file manager also report progress to the
+signed-in user's linked Home Assistant device. Browser progress is hidden after
+Home Assistant accepts the Live Activity request and returns if reporting fails.
+Home Assistant acceptance does not confirm that iOS displayed the activity.
+The backend resolves the recipient from the saved mapping and checks access to the
+scrcpy device; the client cannot select another user's notification recipient.
+Unlinked users and disabled integrations skip push notifications.
+
+Live Activities use the Companion app's `mobile_app` device notification action,
+with `live_update`, a unique tag per upload, and a 0–100 progress bar. The Home
+Assistant token must belong to an administrator because the backend uses the
+WebSocket `execute_script` command to address the saved device ID directly.
+The linked device must support Companion app push notifications. For iOS, enable
+Live Activities in system settings and use iOS 17.2+ with Home Assistant Core
+2026.7+. See the [Companion Live Activity documentation](https://companion.home-assistant.io/docs/notifications/live-activities/).
+
+Intermediate updates are limited to once per 3 seconds on both client and server;
+completion and errors are sent immediately, and the activity is dismissed after
+10 seconds. Reporting failures do not interrupt uploads. Closing the device session
+reports active uploads as failed; abandoned activities expire after 30 minutes
+without progress. This tracking is in memory and does not survive a server restart.

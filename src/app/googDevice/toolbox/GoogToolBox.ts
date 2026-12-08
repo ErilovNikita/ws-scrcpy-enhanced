@@ -141,57 +141,41 @@ export class GoogToolBox extends ToolBox {
 
         const toggleSidebar = new ToolBoxCheckbox(
             'Toggle Sidebar',
-            SvgImage.Icon.MENU,
+            SvgImage.Icon.SETTINGS,
             `toggle_sidebar_${udid}_${playerName}`,
         );
-        toggleSidebar.addEventListener('change', (_, el) => {
-            const element = el.getElement();
-            const holder = client.getControlButtonsElement();
-            const isChecked = element.checked;
-
-            elements.forEach((item) => {
-                if (item !== toggleSidebar) {
-                    item.getAllElements().forEach((htmlEl) => {
-                        htmlEl.style.display = isChecked ? 'none' : '';
-                    });
-                }
-            });
-
-            if (holder) {
-                holder.style.height = isChecked ? '0' : '';
-                holder.style.minHeight = isChecked ? '0' : '';
-                holder.style.padding = isChecked ? '0' : '';
+        toggleSidebar.getElement().checked = true;
+        toggleSidebar.getElement().defaultChecked = true;
+        const toggleLabel = toggleSidebar.getAllElements()[1];
+        toggleLabel.classList.add('stream-toolbar-toggle');
+        toggleLabel.tabIndex = 0;
+        toggleLabel.setAttribute('role', 'button');
+        toggleLabel.setAttribute('aria-label', 'Развернуть панель управления');
+        toggleLabel.setAttribute('aria-expanded', 'false');
+        toggleLabel.title = 'Развернуть панель управления';
+        toggleLabel.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggleSidebar.getElement().click();
             }
-
-            const label = toggleSidebar.getAllElements()[1];
-            if (label) {
-                if (isChecked) {
-                        label.style.position = 'absolute';
-                        label.style.right = '0';
-                        label.style.top = '0';
-                        label.style.zIndex = '100';
-                        label.style.margin = '0';
-                        label.style.padding = '10px';
-                        label.style.borderRadius = '50%';
-                        label.style.height = '40px';
-                        label.style.width = '40px';
-                        label.style.backgroundColor = 'var(--control-buttons-bg-color)';
-                        label.style.opacity = '0.75';
-                    } else {
-                        label.style.position = '';
-                        label.style.right = '';
-                        label.style.top = '';
-                        label.style.zIndex = '';
-                        label.style.margin = '';
-                        label.style.backgroundColor = '';
-                        label.style.opacity = '';
-                    }
-                }
-                // Trigger screen fit to adjust video size immediately
-                client.triggerScreenFit();
-            });
+        });
+        toggleSidebar.addEventListener('change', (_, el) => {
+            const collapsed = el.getElement().checked;
+            toggleLabel.replaceChildren(SvgImage.create(collapsed ? SvgImage.Icon.SETTINGS : SvgImage.Icon.MENU));
+            client.getControlButtonsElement()?.classList.toggle('is-collapsed', collapsed);
+            toggleLabel.setAttribute('aria-expanded', String(!collapsed));
+            toggleLabel.setAttribute(
+                'aria-label',
+                collapsed ? 'Развернуть панель управления' : 'Свернуть панель управления',
+            );
+            toggleLabel.title = collapsed ? 'Развернуть панель управления' : 'Свернуть панель управления';
+        });
         elements.unshift(toggleSidebar);
 
-        return new GoogToolBox(elements);
+        const toolbox = new GoogToolBox(elements);
+        toolbox.getHolderElement().classList.add('stream-toolbar', 'is-collapsed');
+        toolbox.getHolderElement().setAttribute('role', 'group');
+        toolbox.getHolderElement().setAttribute('aria-label', 'Управление устройством');
+        return toolbox;
     }
 }

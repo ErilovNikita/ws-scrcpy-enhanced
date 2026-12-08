@@ -34,8 +34,11 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     assert(!auth.attach(socket(), { headers: { ...req.headers, origin: 'https://evil.example' } }));
     assert(auth.attach(ws, req));
     assert(!auth.canUse(ws, 'phone'));
+    assert.strictEqual(auth.getRequestUser(req).sub, 'user-id');
+    assert.strictEqual(auth.canRequestUse(req, 'phone'), false);
     auth.grants['user-id'] = ['phone'];
     assert(auth.canUse(ws, 'phone'));
+    assert.strictEqual(auth.canRequestUse(req, 'phone'), true);
     auth.users['user-id'] = 'Мария';
     auth.profiles['admin-id'] = {name:'Александр',admin:true,picture:'https://example.test/avatar.png'};
     assert.deepStrictEqual(JSON.parse(JSON.stringify(auth.getDeviceUsers(ws, 'phone'))).map(user => user.sub).sort(), ['admin-id','user-id']);
@@ -94,6 +97,9 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     const res = { cookie: (...args) => cookies.push(args), redirect: (url) => { res.location = url; } };
     await auth.login('code', 'verifier', { headers: {} }, res);
     assert.strictEqual(res.location, '/'); assert(cookies.some(([name]) => name === 'scrcpy_session'));
+    assert.strictEqual(auth.getKnownProfiles()['new-user'].admin, false);
+    assert.strictEqual(new Auth(config).getKnownProfiles()['new-user'].admin, false);
+    assert.strictEqual(JSON.parse(fs.readFileSync(config.permissionsFile)).profiles['new-user'].admin, false);
     const validClaims = { active: true, sub: 'new-user', iss: config.issuer, client_id: config.clientId, exp: Math.floor(Date.now()/1000)+60 };
     for (const [claims, reason] of [
         [validClaims, /required client role missing/],

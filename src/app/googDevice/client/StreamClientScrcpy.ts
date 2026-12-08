@@ -1,3 +1,5 @@
+import { FloatingToolbarDrag } from '../../toolbox/FloatingToolbarDrag';
+import { StreamAmbientBackground } from '../../player/StreamAmbientBackground';
 import { promptUploadDirectory } from '../../ui/Modal';
 import { BaseClient } from '../../client/BaseClient';
 import { ParamsStreamScrcpy } from '../../../types/ParamsStreamScrcpy';
@@ -104,6 +106,8 @@ export class StreamClientScrcpy
     private displaySettingsInitialized = false;
     private readonly streamReceiver: StreamReceiverScrcpy;
     private videoContainer?: HTMLElement;
+    private ambientBackground?: StreamAmbientBackground;
+    private toolbarDrag?: FloatingToolbarDrag;
     private resizeObserver?: ResizeObserver;
     private viewportFitRaf?: number;
     private applyingViewportFit = false;
@@ -464,6 +468,10 @@ export class StreamClientScrcpy
         this.pendingVideoPacketSize = 0;
 
         if (this.stopping) {
+            this.toolbarDrag?.dispose();
+            this.toolbarDrag = undefined;
+            this.ambientBackground?.dispose();
+            this.ambientBackground = undefined;
             this.streamReceiver.off('deviceMessage', this.OnDeviceMessage);
             this.streamReceiver.off('video', this.onVideo);
             this.streamReceiver.off('clientsStats', this.onClientsStats);
@@ -611,6 +619,10 @@ export class StreamClientScrcpy
             if (ev && ev instanceof Event && ev.type === 'error') {
                 console.error(TAG, ev);
             }
+            this.toolbarDrag?.dispose();
+            this.toolbarDrag = undefined;
+            this.ambientBackground?.dispose();
+            this.ambientBackground = undefined;
             this.uiStateBinding?.dispose();
             this.uiStateBinding = undefined;
             this.uiStateRestored = false;
@@ -645,6 +657,12 @@ export class StreamClientScrcpy
         player.pause();
 
         document.body.appendChild(deviceView);
+        this.toolbarDrag?.dispose();
+        const toolbarHandle = this.controlButtons.querySelector<HTMLElement>('.stream-toolbar-toggle');
+        if (!this.embeddedOverview && toolbarHandle)
+            this.toolbarDrag = new FloatingToolbarDrag(this.controlButtons, toolbarHandle);
+        this.ambientBackground?.dispose();
+        if (!this.embeddedOverview) this.ambientBackground = new StreamAmbientBackground(video, deviceView, player);
         this.uiStateBinding?.dispose();
         if (!this.embeddedOverview) {
             this.uiStateBinding = Util.bindFormStateToLocalStorage(deviceView, 'ws-scrcpy:ui-state:v1', {
@@ -661,7 +679,6 @@ export class StreamClientScrcpy
                 this.scheduleViewportFit();
             });
             this.resizeObserver.observe(document.documentElement);
-            this.resizeObserver.observe(this.controlButtons);
             this.resizeObserver.observe(video);
         }
         this.scheduleViewportFit();
@@ -670,6 +687,7 @@ export class StreamClientScrcpy
         const logger = (this.uploadNotifications = new DragAndPushLogger());
         let lastDestinationDir = '/sdcard/Download';
         this.filePushHandler = new FilePushHandler(element, new ScrcpyFilePushStream(this.streamReceiver), {
+            udid,
             resolveDestinationDir: async () => {
                 const directory = await promptUploadDirectory(lastDestinationDir);
                 if (directory === null) {
@@ -829,7 +847,7 @@ export class StreamClientScrcpy
         const viewportHeight =
             document.documentElement.clientHeight || document.body.clientHeight || window.innerHeight;
         const width = (viewportWidth * dpr) & ~15;
-        const height = ((viewportHeight - this.controlButtons.offsetHeight) * dpr) & ~15;
+        const height = (viewportHeight * dpr) & ~15;
         return new Size(width, height);
     }
 

@@ -40,6 +40,7 @@ export class Config {
             server,
             remoteHostList: [],
             auth: { enabled: false },
+            homeAssistant: { enabled: false },
         };
         const merged = Object.assign({}, defaultConfig, userConfig);
         merged.server = merged.server.map((item) => this.parseServerItem(item));
@@ -152,6 +153,10 @@ export class Config {
 
     public get auth() {
         return this.fullConfig.auth;
+    }
+
+    public get homeAssistant() {
+        return this.fullConfig.homeAssistant;
     }
 
     public get servers(): ServerItem[] {

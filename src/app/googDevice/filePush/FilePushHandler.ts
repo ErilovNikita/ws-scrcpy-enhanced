@@ -1,3 +1,4 @@
+import { UploadActivityReporter } from './UploadActivityReporter';
 import { DragAndDropHandler, DragEventListener } from '../DragAndDropHandler';
 import { FilePushStream, PushResponse } from './FilePushStream';
 import { FilePushResponseStatus } from './FilePushResponseStatus';
@@ -11,6 +12,7 @@ export type PushUpdateParams = {
     progress: number;
     error: boolean;
     finished: boolean;
+    liveActivityActive?: boolean;
 };
 
 export interface DragAndPushListener {
@@ -18,10 +20,12 @@ export interface DragAndPushListener {
     onDragLeave: () => boolean;
     onDrop: () => boolean;
     onFilePushUpdate: (data: PushUpdateParams) => void;
+    onFilePushActivityChange?: (pushId: number, fileName: string, active: boolean) => void;
     onError: (error: Error | string) => void;
 }
 
 export type FilePushHandlerOptions = {
+    udid?: string;
     resolveDestinationDir?: (files: File[]) => string | null | undefined | Promise<string | null | undefined>;
 };
 
@@ -31,6 +35,10 @@ export default class FilePushHandler implements DragEventListener {
     public static readonly REQUEST_NEW_PUSH_ID = 0; // ignored on server, when state is `NEW_PUSH_ID`
     private static readonly MAX_APPEND_CHUNK_BYTES = 60 * 1024;
 
+    private activities = new Map<
+        number,
+        { reporter: UploadActivityReporter; active: boolean; latest?: PushUpdateParams }
+    >();
     private responseWaiter: Map<number, Resolve | Resolve[]> = new Map();
     private listeners: Set<DragAndPushListener> = new Set();
     private pushIdFileNameMap: Map<number, string> = new Map();
@@ -54,7 +62,13 @@ export default class FilePushHandler implements DragEventListener {
     }
 
     private sendUpdate(params: PushUpdateParams): void {
-        if (params.error) {
+        const activity = this.activities.get(params.pushId);
+        if (activity) {
+            params = { ...params, liveActivityActive: activity.active };
+            activity.reporter.update(params.progress, params.finished, params.error);
+        }
+        if (params.finished || params.error) this.activities.delete(params.pushId);
+        if (params.error || params.finished) {
             this.pushIdFileNameMap.delete(params.pushId);
         }
         this.listeners.forEach((listener) => {
@@ -95,59 +109,82 @@ export default class FilePushHandler implements DragEventListener {
             return this.logError(pushId, fileName, pushId);
         }
 
+        if (this.options.udid) {
+            try {
+                const state: { active: boolean } = { active: false };
+                const reporter = new UploadActivityReporter(this.options.udid, fileName, (active) => {
+                    state.active = active;
+                    this.listeners.forEach((listener) => listener.onFilePushActivityChange?.(pushId, fileName, active));
+                });
+                this.activities.set(pushId, Object.assign(state, { reporter }));
+            } catch {
+                /* Browser notifications remain available if push updates cannot start. */
+            }
+        }
         this.pushIdFileNameMap.set(pushId, fileName);
-        const waitPromise = this.waitForResponse(pushId);
-        this.filePushStream.sendEventStart({ id: pushId, fileName, fileSize, destinationDir });
-        const [{ code: startResponseCode }, { reader, result }] = await Promise.all([
-            waitPromise,
-            FilePushHandler.getStreamReader(file),
-        ]);
-        if (startResponseCode !== FilePushResponseStatus.NO_ERROR) {
-            this.logError(pushId, fileName, startResponseCode);
-            return;
-        }
-        let receivedBytes = 0;
-
-        let readResult = result;
-        while (!readResult.done) {
-            const value = readResult.value;
-            if (!value || !value.byteLength) {
-                readResult = await reader.read();
-                continue;
+        try {
+            const waitPromise = this.waitForResponse(pushId);
+            this.filePushStream.sendEventStart({ id: pushId, fileName, fileSize, destinationDir });
+            const [{ code: startResponseCode }, { reader, result }] = await Promise.all([
+                waitPromise,
+                FilePushHandler.getStreamReader(file),
+            ]);
+            if (startResponseCode !== FilePushResponseStatus.NO_ERROR) {
+                this.logError(pushId, fileName, startResponseCode);
+                return;
             }
+            let receivedBytes = 0;
 
-            for (let offset = 0; offset < value.byteLength; offset += FilePushHandler.MAX_APPEND_CHUNK_BYTES) {
-                const chunk = value.subarray(offset, offset + FilePushHandler.MAX_APPEND_CHUNK_BYTES);
-                this.filePushStream.sendEventAppend({ id: pushId, chunk });
-                const { code: appendResponseCode } = await this.waitForResponse(pushId);
-                if (appendResponseCode !== 0) {
-                    this.logError(pushId, fileName, appendResponseCode);
-                    return;
+            let readResult = result;
+            while (!readResult.done) {
+                const value = readResult.value;
+                if (!value || !value.byteLength) {
+                    readResult = await reader.read();
+                    continue;
                 }
-                receivedBytes += chunk.byteLength;
-                const progress = (receivedBytes * 100) / fileSize;
-                const message = `${progress.toFixed(2)}%`;
-                this.sendUpdate({ pushId, fileName, message, progress, error: false, finished: false });
+
+                for (let offset = 0; offset < value.byteLength; offset += FilePushHandler.MAX_APPEND_CHUNK_BYTES) {
+                    const chunk = value.subarray(offset, offset + FilePushHandler.MAX_APPEND_CHUNK_BYTES);
+                    this.filePushStream.sendEventAppend({ id: pushId, chunk });
+                    const { code: appendResponseCode } = await this.waitForResponse(pushId);
+                    if (appendResponseCode !== 0) {
+                        this.logError(pushId, fileName, appendResponseCode);
+                        return;
+                    }
+                    receivedBytes += chunk.byteLength;
+                    const progress = (receivedBytes * 100) / fileSize;
+                    const message = `${progress.toFixed(2)}%`;
+                    this.sendUpdate({ pushId, fileName, message, progress, error: false, finished: false });
+                }
+
+                readResult = await reader.read();
             }
 
-            readResult = await reader.read();
-        }
-
-        this.filePushStream.sendEventFinish({ id: pushId });
-        const { code: finishResponseCode } = await this.waitForResponse(pushId);
-        if (finishResponseCode !== 0) {
-            this.logError(pushId, fileName, finishResponseCode);
-        } else {
+            this.filePushStream.sendEventFinish({ id: pushId });
+            const { code: finishResponseCode } = await this.waitForResponse(pushId);
+            if (finishResponseCode !== 0) {
+                this.logError(pushId, fileName, finishResponseCode);
+            } else {
+                this.sendUpdate({
+                    pushId,
+                    fileName,
+                    message: 'success!',
+                    progress: 100,
+                    error: false,
+                    finished: true,
+                });
+            }
+            console.log(TAG, `File "${fileName}" uploaded in ${Date.now() - start}ms`);
+        } catch (error) {
             this.sendUpdate({
                 pushId,
                 fileName,
-                message: 'success!',
-                progress: 100,
-                error: false,
+                message: error instanceof Error ? error.message : String(error),
+                progress: -1,
+                error: true,
                 finished: true,
             });
         }
-        console.log(TAG, `File "${fileName}" uploaded in ${Date.now() - start}ms`);
     }
 
     private waitForResponse(pushId: number): Promise<PushResponse> {
@@ -222,7 +259,7 @@ export default class FilePushHandler implements DragEventListener {
         list.forEach((file: File) => {
             const { type, name } = file;
             if (this.filePushStream.isAllowedFile(file)) {
-                this.pushFile(file, selectedDirectory);
+                void this.pushFile(file, selectedDirectory);
             } else {
                 const errorParams: PushUpdateParams = {
                     pushId: FilePushHandler.REQUEST_NEW_PUSH_ID,
@@ -262,6 +299,8 @@ export default class FilePushHandler implements DragEventListener {
     }
 
     public release(): void {
+        this.activities.forEach((activity) => activity.reporter.update(0, true, true));
+        this.activities.clear();
         this.filePushStream.off('response', this.onStreamResponse);
         this.filePushStream.off('error', this.onStreamError);
         this.filePushStream.release();

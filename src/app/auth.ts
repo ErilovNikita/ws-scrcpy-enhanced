@@ -73,7 +73,12 @@ export function mountUserMenu(container: HTMLElement, addDevice?: () => void): v
     dropdown.className = 'user-dropdown';
     const profile = document.createElement('div');
     profile.className = 'user-menu-profile';
-    profile.appendChild(role);
+    const profileAvatar = avatar.cloneNode(true) as HTMLElement;
+    profileAvatar.classList.add('user-profile-avatar');
+    const profileName = document.createElement('span');
+    profileName.className = 'user-profile-name';
+    profileName.textContent = user.name;
+    profile.append(profileAvatar, profileName, role);
     const email = document.createElement('span');
     email.className = 'user-email';
     email.textContent = user.email || 'Почта не указана';
@@ -84,7 +89,7 @@ export function mountUserMenu(container: HTMLElement, addDevice?: () => void): v
             const add = document.createElement('button');
             add.type = 'button';
             add.className = 'user-menu-item';
-            add.innerHTML = '<span aria-hidden="true">＋</span><span>Добавить устройство</span>';
+            add.innerHTML = '<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span>Добавить устройство</span>';
             add.onclick = () => {
                 menu.open = false;
                 addDevice();
@@ -98,13 +103,39 @@ export function mountUserMenu(container: HTMLElement, addDevice?: () => void): v
             menu.open = false;
             openAccessDialog();
         };
-        settings.innerHTML = '<span aria-hidden="true">⚙</span><span>Настройки доступа</span>';
+        settings.innerHTML = '<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 4 1-2h4l1 2 2 1 2 0 2 4-1 2v2l1 2-2 4-2 0-2 1-1 2h-4l-1-2-2-1-2 0-2-4 1-2v-2L3 9l2-4h2z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Настройки доступа</span>';
         dropdown.appendChild(settings);
+    }
+    if (user.admin) {
+        const homeAssistant = document.createElement('button');
+        homeAssistant.type = 'button';
+        homeAssistant.className = 'user-menu-item';
+        homeAssistant.innerHTML = '<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg></span><span>Home Assistant</span>';
+        homeAssistant.onclick = () => {
+            menu.open = false;
+            openAccessDialog(true);
+        };
+        const checkHomeAssistant = async (): Promise<void> => {
+            try {
+                const response = await fetch('/api/home-assistant/status');
+                const connected = response.ok && (await response.json()).connected;
+                if (connected) {
+                    if (!homeAssistant.isConnected)
+                        dropdown.insertBefore(homeAssistant, dropdown.querySelector('.user-menu-divider'));
+                } else homeAssistant.remove();
+            } catch {
+                homeAssistant.remove();
+            }
+        };
+        void checkHomeAssistant();
+        menu.addEventListener('toggle', () => {
+            if (menu.open) void checkHomeAssistant();
+        });
     }
     const logout = document.createElement('button');
     logout.type = 'button';
     logout.className = 'user-menu-item user-logout';
-    logout.innerHTML = '<span aria-hidden="true">↪</span><span>Выйти</span>';
+    logout.innerHTML = '<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6M9 12h12m-4-4 4 4-4 4"/></svg></span><span>Выйти</span>';
     const error = document.createElement('p');
     error.className = 'user-menu-error';
     error.setAttribute('role', 'alert');
