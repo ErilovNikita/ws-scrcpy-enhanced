@@ -104,6 +104,13 @@ export function openAccessDialog(homeAssistant = false): void {
         dialog.querySelector<T>(`#${id.startsWith('access-') ? id : `access-${id}`}`)!;
     const form = get<HTMLFormElement>('access-form');
     const fields = get<HTMLFieldSetElement>('fields');
+    const mappingTable = document.createElement('div');
+    mappingTable.className = 'ha-mapping-table';
+    if (homeAssistant) {
+        dialog.classList.add('ha-table-dialog');
+        fields.querySelectorAll<HTMLElement>(':scope > .field').forEach((field) => (field.hidden = true));
+        fields.appendChild(mappingTable);
+    }
     const users = get<HTMLDetailsElement>('users');
     const userSearch = get<HTMLInputElement>('user-search');
     const userOptions = get<HTMLElement>('user-options');
@@ -133,6 +140,13 @@ export function openAccessDialog(homeAssistant = false): void {
         status.hidden = !text;
     };
     const update = (): void => {
+        if (homeAssistant) {
+            const assigned = Object.values(grants).reduce<string[]>((all, ids) => all.concat(ids), []);
+            const invalid =
+                Object.values(grants).some((ids) => ids.length > 1) || new Set(assigned).size !== assigned.length;
+            save.disabled = loading || saving || !dirty || invalid;
+            return;
+        }
         get('count').textContent = `Устройств: ${selected.size}`;
         const deviceText = get('device-summary-text');
         if (homeAssistant && selected.size) {
@@ -258,7 +272,7 @@ export function openAccessDialog(homeAssistant = false): void {
                     ? 'Администратор'
                     : profile?.admin === false
                     ? 'Пользователь'
-                    : 'Роль неизвестна';
+                    : 'Роль неизвестна — нужен повторный вход';
             const avatar = createAvatar(profile?.name || name, profile?.picture);
             row.appendChild(avatar);
             text.append(title, detail);
@@ -295,7 +309,7 @@ export function openAccessDialog(homeAssistant = false): void {
                     ? 'Администратор'
                     : selectedProfile?.admin === false
                     ? 'Пользователь'
-                    : 'Роль неизвестна';
+                    : 'Роль неизвестна — нужен повторный вход';
             identity.append(name, role);
             userText.append(createAvatar(name.textContent, selectedProfile?.picture), identity);
         } else userText.textContent = 'Выбрать пользователя';
@@ -306,6 +320,169 @@ export function openAccessDialog(homeAssistant = false): void {
         render();
         showStatus('');
         update();
+    };
+    const renderMappingTable = (): void => {
+        mappingTable.replaceChildren();
+        const table = document.createElement('table');
+        const head = document.createElement('thead');
+        head.innerHTML = '<tr><th scope="col">Пользователь</th><th scope="col">Устройство Home Assistant</th></tr>';
+        const body = document.createElement('tbody');
+        for (const [userId, userName] of knownUsers) {
+            const row = document.createElement('tr');
+            const userCell = document.createElement('th');
+            userCell.scope = 'row';
+            const person = document.createElement('div');
+            person.className = 'ha-mapping-user';
+            const identityText = document.createElement('span');
+            identityText.className = 'selected-user-identity';
+            const name = document.createElement('strong');
+            name.textContent = userName;
+            const role = document.createElement('small');
+            role.textContent =
+                profiles[userId]?.admin === true
+                    ? 'Администратор'
+                    : profiles[userId]?.admin === false
+                    ? 'Пользователь'
+                    : 'Роль неизвестна — нужен повторный вход';
+            identityText.append(name, role);
+            person.append(createAvatar(userName, profiles[userId]?.picture), identityText);
+            userCell.appendChild(person);
+            const deviceCell = document.createElement('td');
+            const dropdown = document.createElement('details');
+            dropdown.className = 'device-picker';
+            const trigger = document.createElement('summary');
+            trigger.setAttribute('aria-label', `Устройство для ${userName}`);
+            const selectedIds = Object.prototype.hasOwnProperty.call(grants, userId) ? grants[userId] : [];
+            const current = available.find((device) => selectedIds.includes(device.udid));
+            const identity = document.createElement('span');
+            identity.className = 'selected-user-identity';
+            if (selectedIds.length) {
+                const title = document.createElement('strong');
+                title.textContent = current?.name || 'Устройство недоступно';
+                const detail = document.createElement('small');
+                detail.textContent = current?.entityIds?.join(', ') || 'Выберите другое устройство или удалите связь';
+                identity.append(title, detail);
+            } else {
+                identity.textContent = 'Выбрать устройство';
+                identity.classList.add('ha-device-placeholder');
+            }
+            trigger.appendChild(identity);
+            trigger.insertAdjacentHTML(
+                'beforeend',
+                '<svg class="picker-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+            );
+            const content = document.createElement('div');
+            content.className = 'picker-content ha-device-menu';
+            const filter = document.createElement('input');
+            filter.type = 'search';
+            filter.placeholder = 'Найти устройство…';
+            filter.setAttribute('aria-label', `Поиск устройства для ${userName}`);
+            const list = document.createElement('div');
+            list.className = 'device-options';
+            const choose = (ids: string[]): void => {
+                grants = { ...grants, [userId]: ids };
+                dirty = true;
+                showStatus('');
+                renderMappingTable();
+                update();
+                mappingTable
+                    .querySelectorAll<HTMLElement>('tbody summary')
+                    [Array.from(knownUsers.keys()).indexOf(userId)]?.focus();
+            };
+            const renderOptions = (): void => {
+                list.replaceChildren();
+                const query = filter.value.trim().toLocaleLowerCase('ru');
+                for (const device of available) {
+                    if (!`${device.name} ${device.entityIds?.join(' ') || ''}`.toLocaleLowerCase('ru').includes(query))
+                        continue;
+                    const owner = Object.entries(grants).find(
+                        ([id, ids]) => id !== userId && ids.includes(device.udid),
+                    )?.[0];
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.className = 'ha-device-option';
+                    option.disabled = !!owner;
+                    option.setAttribute('aria-pressed', String(selectedIds.includes(device.udid)));
+                    const title = document.createElement('strong');
+                    title.textContent = device.name;
+                    const detail = document.createElement('small');
+                    detail.textContent = owner
+                        ? `Связано с: ${knownUsers.get(owner) || owner}`
+                        : device.entityIds?.join(', ') || 'Entity ID недоступен';
+                    const icon = document.createElement('span');
+                    icon.className = 'ha-device-icon';
+                    icon.setAttribute('aria-hidden', 'true');
+                    icon.innerHTML =
+                        '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>';
+                    const text = document.createElement('span');
+                    text.className = 'ha-device-option-text';
+                    text.append(title, detail);
+                    const check = document.createElement('span');
+                    check.className = 'ha-device-check';
+                    check.setAttribute('aria-hidden', 'true');
+                    check.textContent = selectedIds.includes(device.udid) ? '✓' : '';
+                    option.append(icon, text, check);
+                    option.onclick = () => choose([device.udid]);
+                    list.appendChild(option);
+                }
+                if (!list.childElementCount) {
+                    const empty = document.createElement('p');
+                    empty.className = 'empty';
+                    empty.textContent = 'Устройства не найдены.';
+                    list.appendChild(empty);
+                }
+                if (selectedIds.length) {
+                    const clear = document.createElement('button');
+                    clear.type = 'button';
+                    clear.className = 'ha-device-clear';
+                    clear.textContent = 'Убрать связь';
+                    clear.onclick = () => choose([]);
+                    list.appendChild(clear);
+                }
+            };
+            filter.oninput = renderOptions;
+            dropdown.addEventListener('toggle', () => {
+                if (!dropdown.open) return;
+                mappingTable.querySelectorAll<HTMLDetailsElement>('details').forEach((other) => {
+                    if (other !== dropdown) other.open = false;
+                });
+                const rect = trigger.getBoundingClientRect();
+                const width = Math.min(Math.max(rect.width, 300), window.innerWidth - 32);
+                const left = Math.max(16, Math.min(rect.right - width, window.innerWidth - width - 16));
+                const below = window.innerHeight - rect.bottom - 16;
+                const above = rect.top - 16;
+                const opensUp = below < 250 && above > below;
+                const height = Math.min(300, opensUp ? above - 8 : below - 8);
+                content.style.width = `${width}px`;
+                content.style.left = `${left}px`;
+                content.style.maxHeight = `${Math.max(120, height)}px`;
+                content.style.top = opensUp ? 'auto' : `${rect.bottom + 6}px`;
+                content.style.bottom = opensUp ? `${window.innerHeight - rect.top + 6}px` : 'auto';
+                filter.focus();
+            });
+            dropdown.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && dropdown.open) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dropdown.open = false;
+                    trigger.focus();
+                }
+            });
+            renderOptions();
+            content.append(filter, list);
+            dropdown.append(trigger, content);
+            deviceCell.appendChild(dropdown);
+            row.append(userCell, deviceCell);
+            body.appendChild(row);
+        }
+        table.append(head, body);
+        mappingTable.appendChild(table);
+        if (!knownUsers.size) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = 'Пользователи появятся после первого входа в приложение.';
+            mappingTable.appendChild(empty);
+        }
     };
     const load = async (): Promise<void> => {
         loading = true;
@@ -340,7 +517,11 @@ export function openAccessDialog(homeAssistant = false): void {
             Object.entries(profiles).forEach(([id, profile]) => known.set(id, profile.name));
             knownUsers = new Map(Array.from(known).sort((a, b) => a[1].localeCompare(b[1], 'ru')));
             fields.disabled = false;
-            showUser();
+            if (homeAssistant) {
+                dirty = false;
+                renderMappingTable();
+                showStatus('');
+            } else showUser();
         } catch (error) {
             if (abort.signal.aborted) return;
             if (homeAssistant)
@@ -373,6 +554,10 @@ export function openAccessDialog(homeAssistant = false): void {
         )
             close();
         if (event.target instanceof Node) {
+            const target = event.target;
+            mappingTable.querySelectorAll<HTMLDetailsElement>('details').forEach((dropdown) => {
+                if (!dropdown.contains(target)) dropdown.open = false;
+            });
             if (!picker.contains(event.target)) picker.open = false;
             if (!users.contains(event.target)) users.open = false;
         }
@@ -404,11 +589,11 @@ export function openAccessDialog(homeAssistant = false): void {
         event.preventDefault();
         if (loading || saving || !form.reportValidity()) return;
         const id = selectedUser;
-        if (!id) {
+        if (!homeAssistant && !id) {
             userSummary.focus();
             return;
         }
-        const next = { ...grants, [id]: Array.from(selected) };
+        const next = homeAssistant ? { ...grants } : { ...grants, [id]: Array.from(selected) };
         saving = true;
         fields.disabled = true;
         closeButton.disabled = true;
@@ -432,7 +617,8 @@ export function openAccessDialog(homeAssistant = false): void {
                 );
             grants = next;
             dirty = false;
-            render();
+            if (homeAssistant) renderMappingTable();
+            else render();
             showStatus(
                 homeAssistant
                     ? 'Соответствия сохранены.'
@@ -451,6 +637,16 @@ export function openAccessDialog(homeAssistant = false): void {
             update();
         }
     };
+    const closeDeviceMenus = (): void => {
+        mappingTable
+            .querySelectorAll<HTMLDetailsElement>('details[open]')
+            .forEach((dropdown) => (dropdown.open = false));
+    };
+    const closeOnScroll = (event: Event): void => {
+        if (!(event.target instanceof Element) || !event.target.closest('.ha-device-menu')) closeDeviceMenus();
+    };
+    dialog.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('resize', closeDeviceMenus);
     const beforeUnload = (event: BeforeUnloadEvent): void => {
         if (dirty || saving) {
             event.preventDefault();
@@ -460,6 +656,7 @@ export function openAccessDialog(homeAssistant = false): void {
     window.addEventListener('beforeunload', beforeUnload);
     dialog.addEventListener('close', () => {
         abort.abort();
+        window.removeEventListener('resize', closeDeviceMenus);
         window.removeEventListener('beforeunload', beforeUnload);
         dialog.remove();
         if (previousFocus?.isConnected) previousFocus.focus();

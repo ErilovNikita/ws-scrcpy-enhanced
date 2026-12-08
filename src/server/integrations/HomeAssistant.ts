@@ -155,7 +155,11 @@ export class HomeAssistant {
         });
         app.get('/api/home-assistant/mappings', (_req, res) => {
             try {
-                res.json({ grants: this.read(), users: this.auth.getKnownUsers() });
+                res.json({
+                    grants: this.read(),
+                    users: this.auth.getKnownUsers(),
+                    profiles: this.auth.getKnownProfiles(),
+                });
             } catch {
                 res.status(500).json({ error: 'Unable to read mappings' });
             }

@@ -94,6 +94,9 @@ function socket() { const ws = new EventEmitter(); ws.close = (code) => { ws.clo
     const res = { cookie: (...args) => cookies.push(args), redirect: (url) => { res.location = url; } };
     await auth.login('code', 'verifier', { headers: {} }, res);
     assert.strictEqual(res.location, '/'); assert(cookies.some(([name]) => name === 'scrcpy_session'));
+    assert.strictEqual(auth.getKnownProfiles()['new-user'].admin, false);
+    assert.strictEqual(new Auth(config).getKnownProfiles()['new-user'].admin, false);
+    assert.strictEqual(JSON.parse(fs.readFileSync(config.permissionsFile)).profiles['new-user'].admin, false);
     const validClaims = { active: true, sub: 'new-user', iss: config.issuer, client_id: config.clientId, exp: Math.floor(Date.now()/1000)+60 };
     for (const [claims, reason] of [
         [validClaims, /required client role missing/],

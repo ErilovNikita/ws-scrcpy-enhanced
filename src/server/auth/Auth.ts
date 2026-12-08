@@ -8,6 +8,8 @@ import express, { Express, Request, Response } from 'express';
 import { Config } from '../Config';
 import { KeycloakConfiguration } from '../../types/Configuration';
 
+type UserProfile = { name: string; admin?: boolean; picture?: string; email?: string };
+
 type Identity = { sub: string; name: string; admin: boolean; expires: number; picture?: string; email?: string };
 type Session = Identity & { sockets: Set<{ close(code?: number, reason?: string): void }> };
 const random = () => randomBytes(32).toString('hex');
@@ -26,8 +28,7 @@ export class Auth extends EventEmitter {
     private pending = new Map<string, { verifier: string; expires: number }>();
     private contexts = new WeakMap<object, Session>();
     private grants: Record<string, string[]> = Object.create(null);
-    private profiles: Record<string, { name: string; admin: boolean; picture?: string; email?: string }> =
-        Object.create(null);
+    private profiles: Record<string, UserProfile> = Object.create(null);
     private users: Record<string, string> = Object.create(null);
     public readonly enabled: boolean;
     constructor(private config: KeycloakConfiguration) {
@@ -64,6 +65,29 @@ export class Auth extends EventEmitter {
     }
     public getKnownUsers(): Record<string, string> {
         return { ...this.users };
+    }
+    public getKnownProfiles(): Record<string, UserProfile> {
+        const profiles: Record<string, UserProfile> = { ...this.profiles };
+        for (const session of this.sessions.values()) {
+            if (session.expires <= Date.now()) continue;
+            profiles[session.sub] = {
+                name: session.name || this.users[session.sub] || session.sub,
+                admin: session.admin,
+                picture: session.picture,
+                email: session.email,
+            };
+        }
+        return profiles;
+    }
+    private persist(grants = this.grants): void {
+        const file = this.config.permissionsFile!;
+        fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+        fs.writeFileSync(
+            `${file}.tmp`,
+            JSON.stringify({ grants, users: this.users, profiles: this.getKnownProfiles() }, null, 2),
+            { mode: 0o600 },
+        );
+        fs.renameSync(`${file}.tmp`, file);
     }
     private endpoint(name: string): string {
         return `${this.config.issuer!.replace(/\/$/, '')}/protocol/openid-connect/${name}`;
@@ -253,7 +277,7 @@ export class Auth extends EventEmitter {
                 res.sendStatus(403);
                 return;
             }
-            res.json({ grants: this.grants, users: this.users, profiles: this.profiles });
+            res.json({ grants: this.grants, users: this.users, profiles: this.getKnownProfiles() });
         });
         app.put('/auth/permissions', express.json({ limit: '128kb' }), (req, res) => {
             if (!this.session(req)?.admin) {
@@ -262,14 +286,7 @@ export class Auth extends EventEmitter {
             }
             try {
                 this.validateGrants(req.body.grants);
-                const file = this.config.permissionsFile!;
-                fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-                fs.writeFileSync(
-                    `${file}.tmp`,
-                    JSON.stringify({ grants: req.body.grants, users: this.users, profiles: this.profiles }, null, 2),
-                    { mode: 0o600 },
-                );
-                fs.renameSync(`${file}.tmp`, file);
+                this.persist(req.body.grants);
                 this.grants = req.body.grants;
                 this.emit('permissionsChanged');
                 for (const session of this.sessions.values())
@@ -327,6 +344,7 @@ export class Auth extends EventEmitter {
             picture: typeof claims.picture === 'string' ? claims.picture : undefined,
             email: typeof claims.email === 'string' ? claims.email : undefined,
         };
+        this.persist();
         this.emit('permissionsChanged');
         this.setCookie(res, 'scrcpy_session', id, claims.exp * 1000 - Date.now());
         res.redirect('/');
