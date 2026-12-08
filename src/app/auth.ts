@@ -101,6 +101,32 @@ export function mountUserMenu(container: HTMLElement, addDevice?: () => void): v
         settings.innerHTML = '<span aria-hidden="true">⚙</span><span>Настройки доступа</span>';
         dropdown.appendChild(settings);
     }
+    if (user.admin) {
+        const homeAssistant = document.createElement('button');
+        homeAssistant.type = 'button';
+        homeAssistant.className = 'user-menu-item';
+        homeAssistant.textContent = '⌂ Home Assistant';
+        homeAssistant.onclick = () => {
+            menu.open = false;
+            openAccessDialog(true);
+        };
+        const checkHomeAssistant = async (): Promise<void> => {
+            try {
+                const response = await fetch('/api/home-assistant/status');
+                const connected = response.ok && (await response.json()).connected;
+                if (connected) {
+                    if (!homeAssistant.isConnected)
+                        dropdown.insertBefore(homeAssistant, dropdown.querySelector('.user-menu-divider'));
+                } else homeAssistant.remove();
+            } catch {
+                homeAssistant.remove();
+            }
+        };
+        void checkHomeAssistant();
+        menu.addEventListener('toggle', () => {
+            if (menu.open) void checkHomeAssistant();
+        });
+    }
     const logout = document.createElement('button');
     logout.type = 'button';
     logout.className = 'user-menu-item user-logout';

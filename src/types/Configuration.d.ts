@@ -38,6 +38,7 @@ export interface ServerItem {
 // The configuration file must contain a single object with this structure
 export interface Configuration {
     auth?: KeycloakConfiguration;
+    homeAssistant?: HomeAssistantConfiguration;
     server?: ServerItem[];
     runApplTracker?: boolean;
     announceApplTracker?: boolean;
@@ -55,4 +56,11 @@ export interface KeycloakConfiguration {
     permissionsFile?: string;
     adminRole?: string;
     userRole?: string;
+}
+
+export interface HomeAssistantConfiguration {
+    enabled?: boolean;
+    url?: string;
+    token?: string;
+    mappingsFile?: string;
 }

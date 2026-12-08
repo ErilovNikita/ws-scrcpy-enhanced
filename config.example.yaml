@@ -51,3 +51,10 @@ remoteHostList:
 #   permissionsFile: ./data/device-permissions.json
 #   adminRole: admin
 #   userRole: user
+
+# Home Assistant integration (server-side long-lived access token).
+homeAssistant:
+  enabled: false
+  url: http://homeassistant.local:8123
+  token: ""
+  mappingsFile: ./data/home-assistant-mappings.json

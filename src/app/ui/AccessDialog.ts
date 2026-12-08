@@ -33,7 +33,7 @@ function createAvatar(name: string, picture?: string): HTMLElement {
     return avatar;
 }
 
-export function openAccessDialog(): void {
+export function openAccessDialog(homeAssistant = false): void {
     const existing = document.querySelector<HTMLDialogElement>('.access-dialog');
     if (existing) {
         existing.focus();
@@ -44,6 +44,18 @@ export function openAccessDialog(): void {
     dialog.className = 'access-dialog';
     dialog.setAttribute('aria-labelledby', 'access-title');
     dialog.innerHTML = ACCESS_FORM;
+    if (homeAssistant) {
+        dialog.querySelector('h2')!.textContent = 'Home Assistant';
+        dialog.querySelector('.description')!.textContent =
+            'Сопоставьте пользователей приложения с устройствами Home Assistant.';
+        dialog.querySelector('.device-heading label')!.textContent = 'Устройства Home Assistant';
+        dialog.querySelector('#access-devices-help')!.textContent = 'Выберите устройства, связанные с пользователем.';
+        dialog.querySelector('.note span')!.textContent =
+            'Соответствия сохраняются в приложении и не изменяют права доступа в Home Assistant.';
+    }
+    const saveLabel = homeAssistant ? 'Сохранить соответствия' : 'Сохранить доступ';
+    const mappingsUrl = homeAssistant ? '/api/home-assistant/mappings' : '/auth/permissions';
+    dialog.querySelector('#access-save')!.textContent = saveLabel;
     const get = <T extends HTMLElement>(id: string): T =>
         dialog.querySelector<T>(`#${id.startsWith('access-') ? id : `access-${id}`}`)!;
     const form = get<HTMLFormElement>('access-form');
@@ -208,7 +220,9 @@ export function openAccessDialog(): void {
         showStatus('Загружаем настройки…');
         try {
             const responses = await Promise.all(
-                ['/auth/permissions', '/auth/devices'].map((url) => fetch(url, { signal: abort.signal })),
+                [mappingsUrl, homeAssistant ? '/api/home-assistant/devices' : '/auth/devices'].map((url) =>
+                    fetch(url, { signal: abort.signal }),
+                ),
             );
             if (responses.some((response) => response.status === 401 || response.status === 403 || response.redirected))
                 throw Error('Сессия завершена или недостаточно прав. Войдите снова.');
@@ -299,7 +313,7 @@ export function openAccessDialog(): void {
         update();
         save.textContent = 'Сохраняем…';
         try {
-            const response = await fetch('/auth/permissions', {
+            const response = await fetch(mappingsUrl, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ grants: next }),
@@ -310,7 +324,12 @@ export function openAccessDialog(): void {
             grants = next;
             dirty = false;
             render();
-            showStatus('Доступ сохранён. Пользователям нужно обновить страницу устройств.', 'success');
+            showStatus(
+                homeAssistant
+                    ? 'Соответствия сохранены.'
+                    : 'Доступ сохранён. Пользователям нужно обновить страницу устройств.',
+                'success',
+            );
         } catch (error) {
             showStatus(error instanceof Error ? error.message : 'Не удалось сохранить доступ.', 'error');
         } finally {
@@ -319,7 +338,7 @@ export function openAccessDialog(): void {
             closeButton.disabled = false;
             discard.disabled = false;
             form.removeAttribute('aria-busy');
-            save.textContent = 'Сохранить доступ';
+            save.textContent = saveLabel;
             update();
         }
     };

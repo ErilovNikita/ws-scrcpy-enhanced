@@ -59,6 +59,12 @@ export class Auth extends EventEmitter {
         }, 1000);
         timer.unref();
     }
+    public isRequestAdmin(req: http.IncomingMessage): boolean {
+        return this.enabled && this.session(req)?.admin === true;
+    }
+    public getKnownUsers(): Record<string, string> {
+        return { ...this.users };
+    }
     private endpoint(name: string): string {
         return `${this.config.issuer!.replace(/\/$/, '')}/protocol/openid-connect/${name}`;
     }

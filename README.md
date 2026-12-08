@@ -258,3 +258,27 @@ This project is a modified version of [NetrisTV's ws-scrcpy](https://github.com/
 ### Optional Keycloak authentication
 
 See [Keycloak setup and device permissions](docs/keycloak.md) for optional login, administrator/user roles and per-user device access.
+
+### Home Assistant
+
+Add a `homeAssistant` block to the server configuration:
+
+```yaml
+homeAssistant:
+  enabled: true
+  url: http://homeassistant.local:8123
+  token: "YOUR_LONG_LIVED_ACCESS_TOKEN"
+  mappingsFile: ./data/home-assistant-mappings.json
+```
+
+Restart the server after changing the configuration. Keycloak authentication must be enabled.
+After a successful connection, administrators see **Home Assistant** in the user menu.
+The dialog associates application users with devices from the Home Assistant device registry;
+users appear after their first login. Search for users/devices, select devices and save.
+Empty selection removes the user's associations. Existing associations to missing devices
+remain visible and can be removed. Associations are stored locally and do not change
+Home Assistant permissions or scrcpy device access. The token is used only on the server.
+If Home Assistant is unavailable or rejects the token, the menu entry is hidden;
+opening the user menu retries the connection check.
+
+The integration uses the [Home Assistant WebSocket API](https://developers.home-assistant.io/docs/api/websocket/).
