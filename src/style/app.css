@@ -205,13 +205,13 @@ body.stream {
     position: absolute;
     z-index: 20;
     top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    right: calc(28px + env(safe-area-inset-right, 0px));
     width: max-content;
-    max-width: calc(100% - 24px);
-    height: 52px;
-    min-height: 52px;
-    padding: 5px;
+    max-width: calc(100% - 32px);
+    height: 62px;
+    min-height: 62px;
+    padding: 7px;
     gap: 3px;
     flex-wrap: nowrap;
     border: 1px solid rgb(255 255 255 / 45%);
@@ -227,8 +227,8 @@ body.stream {
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: clamp(30px, 8.5vw, 40px);
-    height: 40px;
+    width: clamp(34px, 10vw, 46px);
+    height: 46px;
     margin: 0;
     padding: 9px;
     border: 0;
@@ -240,8 +240,8 @@ body.stream {
     transition: background-color 150ms, color 150ms;
 }
 .stream-toolbar .control-button > svg {
-    width: 22px;
-    height: 22px;
+    width: 26.4px;
+    height: 26.4px;
     fill: hsl(215, 22%, 30%);
 }
 .stream-toolbar.control-wrapper > .control-button:hover {
@@ -258,11 +258,11 @@ body.stream {
     display: none;
 }
 .device-view > .stream-toolbar.is-collapsed {
-    width: 52px;
+    width: 62px;
     border-radius: 50%;
 }
 .stream-toolbar.is-collapsed > .stream-toolbar-toggle {
-    width: 40px;
+    width: 46px;
 }
 
 @media (max-width: 700px), (hover: none) and (pointer: coarse) {

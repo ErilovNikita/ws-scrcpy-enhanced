@@ -141,16 +141,18 @@ export class GoogToolBox extends ToolBox {
 
         const toggleSidebar = new ToolBoxCheckbox(
             'Toggle Sidebar',
-            SvgImage.Icon.MENU,
+            SvgImage.Icon.SETTINGS,
             `toggle_sidebar_${udid}_${playerName}`,
         );
+        toggleSidebar.getElement().checked = true;
+        toggleSidebar.getElement().defaultChecked = true;
         const toggleLabel = toggleSidebar.getAllElements()[1];
         toggleLabel.classList.add('stream-toolbar-toggle');
         toggleLabel.tabIndex = 0;
         toggleLabel.setAttribute('role', 'button');
-        toggleLabel.setAttribute('aria-label', 'Свернуть панель управления');
-        toggleLabel.setAttribute('aria-expanded', 'true');
-        toggleLabel.title = 'Свернуть панель управления';
+        toggleLabel.setAttribute('aria-label', 'Развернуть панель управления');
+        toggleLabel.setAttribute('aria-expanded', 'false');
+        toggleLabel.title = 'Развернуть панель управления';
         toggleLabel.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
@@ -171,7 +173,7 @@ export class GoogToolBox extends ToolBox {
         elements.unshift(toggleSidebar);
 
         const toolbox = new GoogToolBox(elements);
-        toolbox.getHolderElement().classList.add('stream-toolbar');
+        toolbox.getHolderElement().classList.add('stream-toolbar', 'is-collapsed');
         toolbox.getHolderElement().setAttribute('role', 'group');
         toolbox.getHolderElement().setAttribute('aria-label', 'Управление устройством');
         return toolbox;
