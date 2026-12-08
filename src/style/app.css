@@ -205,8 +205,8 @@ body.stream {
     position: absolute;
     z-index: 20;
     top: auto;
-    bottom: calc(28px + env(safe-area-inset-bottom, 0px));
-    right: calc(28px + env(safe-area-inset-right, 0px));
+    bottom: var(--toolbar-inset-bottom);
+    right: var(--toolbar-inset-right);
     width: max-content;
     max-width: calc(100% - 32px);
     height: 62px;
@@ -292,6 +292,30 @@ body.stream {
 }
 @media (prefers-reduced-motion: reduce) {
     .stream-ambient {
+        transition: none;
+    }
+}
+
+.device-view {
+    --toolbar-inset-top: calc(28px + env(safe-area-inset-top, 0px));
+    --toolbar-inset-right: calc(28px + env(safe-area-inset-right, 0px));
+    --toolbar-inset-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    --toolbar-inset-left: calc(28px + env(safe-area-inset-left, 0px));
+}
+.stream-toolbar.is-collapsed > .stream-toolbar-toggle {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+}
+.stream-toolbar.is-dragging > .stream-toolbar-toggle {
+    cursor: grabbing;
+}
+.stream-toolbar.has-drag-position.is-collapsed:not(.is-dragging) {
+    transition: left 180ms ease, top 180ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .stream-toolbar.has-drag-position.is-collapsed {
         transition: none;
     }
 }

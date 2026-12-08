@@ -1,3 +1,4 @@
+import { FloatingToolbarDrag } from '../../toolbox/FloatingToolbarDrag';
 import { StreamAmbientBackground } from '../../player/StreamAmbientBackground';
 import { promptUploadDirectory } from '../../ui/Modal';
 import { BaseClient } from '../../client/BaseClient';
@@ -106,6 +107,7 @@ export class StreamClientScrcpy
     private readonly streamReceiver: StreamReceiverScrcpy;
     private videoContainer?: HTMLElement;
     private ambientBackground?: StreamAmbientBackground;
+    private toolbarDrag?: FloatingToolbarDrag;
     private resizeObserver?: ResizeObserver;
     private viewportFitRaf?: number;
     private applyingViewportFit = false;
@@ -466,6 +468,8 @@ export class StreamClientScrcpy
         this.pendingVideoPacketSize = 0;
 
         if (this.stopping) {
+            this.toolbarDrag?.dispose();
+            this.toolbarDrag = undefined;
             this.ambientBackground?.dispose();
             this.ambientBackground = undefined;
             this.streamReceiver.off('deviceMessage', this.OnDeviceMessage);
@@ -615,6 +619,8 @@ export class StreamClientScrcpy
             if (ev && ev instanceof Event && ev.type === 'error') {
                 console.error(TAG, ev);
             }
+            this.toolbarDrag?.dispose();
+            this.toolbarDrag = undefined;
             this.ambientBackground?.dispose();
             this.ambientBackground = undefined;
             this.uiStateBinding?.dispose();
@@ -651,6 +657,10 @@ export class StreamClientScrcpy
         player.pause();
 
         document.body.appendChild(deviceView);
+        this.toolbarDrag?.dispose();
+        const toolbarHandle = this.controlButtons.querySelector<HTMLElement>('.stream-toolbar-toggle');
+        if (!this.embeddedOverview && toolbarHandle)
+            this.toolbarDrag = new FloatingToolbarDrag(this.controlButtons, toolbarHandle);
         this.ambientBackground?.dispose();
         if (!this.embeddedOverview) this.ambientBackground = new StreamAmbientBackground(video, deviceView, player);
         this.uiStateBinding?.dispose();
