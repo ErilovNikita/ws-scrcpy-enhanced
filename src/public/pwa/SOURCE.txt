@@ -1,8 +1,6 @@
-App icon: MDI Devices, Material Design Icons by Pictogrammers.
-https://pictogrammers.com/library/mdi/icon/devices/
-https://github.com/Templarian/MaterialDesign/blob/master/svg/devices.svg
-License: Apache-2.0; see LICENSE-MDI.txt and LICENSE-APACHE-2.0.txt.
-Modifications: white glyph, blue/teal gradient background, padding and PNG exports.
+App icon: original WS scrcpy artwork, licensed under the project MIT license.
+Two rounded screens in a blue palette inspired by Material 3 Expressive.
+SVG is the source of truth for all PNG exports.
 
 Regenerate PNGs with rsvg-convert (librsvg):
 rsvg-convert -w 180 -h 180 icon.svg -o apple-touch-icon.png
