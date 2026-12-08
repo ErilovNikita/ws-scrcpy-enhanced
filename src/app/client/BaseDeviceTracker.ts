@@ -130,6 +130,12 @@ export abstract class BaseDeviceTracker<DD extends BaseDeviceDescriptor, TE exte
         data.forEach((item) => {
             this.buildDeviceRow(block, item);
         });
+        if (!data.length) {
+            const empty = document.createElement('p');
+            empty.className = 'device-home-empty';
+            empty.textContent = 'Здесь появятся подключённые устройства.';
+            block.appendChild(empty);
+        }
         AllDevicesView.instance?.syncTracker(this.elementId, block);
     }
 
@@ -359,21 +365,21 @@ export abstract class BaseDeviceTracker<DD extends BaseDeviceDescriptor, TE exte
         if (!devices) {
             devices = document.createElement('div');
             devices.id = id;
-            devices.className = 'table-wrapper';
+            devices.className = 'table-wrapper device-home';
             const header = document.createElement('header');
             header.className = 'device-list-header';
             const heading = document.createElement('div');
             heading.className = 'device-list-heading';
             const title = document.createElement('h1');
-            title.innerText = 'Devices';
+            title.innerText = 'Ваши устройства';
             const subtitle = document.createElement('p');
-            subtitle.innerText = 'Connect to and manage your devices';
+            subtitle.innerText = 'Выберите устройство, чтобы открыть экран и начать работу.';
             heading.append(title, subtitle);
             const actions = document.createElement('section');
             actions.className = 'device-list-actions';
             actions.setAttribute('aria-label', 'Действия с устройствами');
             const buttons = [
-                { label: 'Открыть все устройства', icon: Icon.OPEN_DEVICES, primary: false },
+                { label: 'Все устройства', icon: Icon.OPEN_DEVICES, primary: false },
                 ...(!authenticationEnabled
                     ? [{ label: 'Добавить устройство', icon: Icon.ADD_DEVICE, primary: true }]
                     : []),
@@ -381,6 +387,8 @@ export abstract class BaseDeviceTracker<DD extends BaseDeviceDescriptor, TE exte
             buttons.forEach(({ label, icon, primary }) => {
                 const button = document.createElement('button');
                 button.type = 'button';
+                button.title = label;
+                button.setAttribute('aria-label', label);
                 button.className = `device-list-action${primary ? ' device-list-action-primary' : ''}`;
                 const image = SvgImage.create(icon);
                 image.setAttribute('aria-hidden', 'true');

@@ -307,6 +307,7 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                         <span class="device-metadata-separator" aria-hidden="true">·</span>
                         <span class="sdk-version">SDK ${device['ro.build.version.sdk']}</span>
                     </div>
+                    <div class="device-serial">${device.udid}</div>
                 </div>
                 <div class="device-state" title="State: ${device.state}"></div>
                 <div class="device-settings-row"></div>
@@ -494,7 +495,9 @@ export class DeviceTracker extends BaseDeviceTracker<GoogDeviceDescriptor, never
                     openHint.className = 'device-open-hint';
                     openHint.title = 'Open stream';
                     openHint.setAttribute('aria-hidden', 'true');
-                    openHint.appendChild(SvgImage.create(SvgImage.Icon.CHEVRON_RIGHT));
+                    const openLabel = document.createElement('span');
+                    openLabel.textContent = 'Открыть экран';
+                    openHint.append(openLabel, SvgImage.create(SvgImage.Icon.CHEVRON_RIGHT));
                     header.appendChild(openHint);
                 }
                 streamLink.addEventListener('click', () => {
